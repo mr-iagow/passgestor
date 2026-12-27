@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fase 5 (F5-05): Compartilhar (dono: dev-android B). -->
+<resources>
+    <string name="share_section_access">Quem tem acesso</string>
+    <string name="share_level_owner">Dono</string>
+    <string name="share_level_update">Pode editar</string>
+    <string name="share_level_read">Pode ler</string>
+    <string name="share_level_unknown">Outro nível</string>
+    <string name="share_level_owner_lower">dono</string>
+    <string name="share_level_update_lower">pode editar</string>
+    <string name="share_level_read_lower">pode ler</string>
+    <string name="share_level_unknown_lower">outro nível</string>
+    <string name="share_you">Você</string>
+    <string name="share_self_locked">Seu acesso não muda pelo app.</string>
+    <string name="share_group">Grupo</string>
+    <plurals name="share_group_members">
+        <item quantity="one">Grupo · %1$d membro</item>
+        <item quantity="other">Grupo · %1$d membros</item>
+    </plurals>
+    <string name="share_new">Novo acesso</string>
+    <string name="share_removed">Será removido</string>
+    <string name="share_undo">Desfazer</string>
+    <string name="share_remove">Remover</string>
+    <string name="share_level_of">Nível de acesso de %1$s: %2$s</string>
+    <string name="share_add">Adicionar pessoa ou grupo</string>
+    <string name="share_search_label">Nome, e-mail ou grupo</string>
+    <string name="share_search_empty">Ninguém encontrado.</string>
+    <string name="share_search_loading">Carregando pessoas e grupos…</string>
+    <string name="share_pending">Ainda não ativou a conta</string>
+    <string name="share_close_search">Fechar busca</string>
+    <string name="share_no_owner">Precisa haver pelo menos um dono.</string>
+    <string name="share_no_self">Não foi possível identificar a sua conta. Volte e abra de novo.</string>
+    <string name="share_empty">Ninguém tem acesso a este item.</string>
+    <string name="share_continue">Continuar</string>
+    <string name="share_review_changes">Alterações</string>
+    <string name="share_review_gain">Ganham acesso</string>
+    <string name="share_review_lose">Perdem acesso</string>
+    <string name="share_review_nobody_gain">Ninguém ganha acesso novo.</string>
+    <string name="share_review_nobody_lose">Ninguém perde acesso.</string>
+    <string name="share_review_lose_warning">Quem perde o acesso pode ter visto a senha. Troque a senha depois.</string>
+    <string name="share_review_missing_key">Ainda sem a chave de metadados</string>
+    <string name="share_change_added">+ %1$s: %2$s</string>
+    <string name="share_change_added_group">+ %1$s (grupo): %2$s</string>
+    <string name="share_change_removed">− %1$s</string>
+    <string name="share_change_level">%1$s: %2$s → %3$s</string>
+    <string name="share_confirm">Confirmar</string>
+    <string name="share_back">Voltar</string>
+    <string name="share_saved">Compartilhamento salvo.</string>
+    <string name="share_discard_title">Descartar alterações?</string>
+    <string name="share_discard_text">O que você mudou no compartilhamento não foi salvo.</string>
+    <string name="share_discard_confirm">Descartar</string>
+    <string name="share_discard_keep">Continuar editando</string>
+    <string name="share_self_action">Você não pode mudar o seu próprio acesso pelo app. Faça isso no Passbolt pelo computador.</string>
+    <string name="share_load_error">Não foi possível ver quem tem acesso.</string>
+</resources>

@@ -21,7 +21,44 @@ class PasswordsDeps(
     val repo: MainRepository,
     /** Relógio da contagem TOTP; testes passam um falso. */
     val clock: () -> Long = System::currentTimeMillis,
+    /** Fase 5 (contrato 11): null = "Permitir alterações" desligado; nenhuma escrita aparece (C11). */
+    val writes: PasswordWrites? = null,
 )
+
+/**
+ * Fase 5 (contrato 11.2): o que as escritas de senha precisam. Criado pelo MainShell (B) só com
+ * "Permitir alterações" ligado. [enabled] é conferido pelo ViewModel imediatamente antes de chamar
+ * o gateway (C28). [metadataKey]: chamado antes de criar ou editar (F5-17).
+ */
+class PasswordWrites(
+    val enabled: () -> Boolean,
+    val activityLog: app.passgestor.security.ActivityLog,
+    val actor: app.passgestor.data.User?,
+    val metadataKey: app.passgestor.ui.main.MetadataKeyGate,
+    val onMessage: (String) -> Unit,
+)
+
+/** Fase 5: formulário de senha. [New.folderId] = pasta aberta na lista ("" = raiz). */
+sealed interface PasswordFormMode {
+    data class New(val folderId: String) : PasswordFormMode
+    data class Edit(val resourceId: String) : PasswordFormMode
+}
+
+/**
+ * Fase 5 (F5-01, F5-02, F5-04, F5-08 via TotpEditor de B, F5-13, F5-14, C27): Nova senha e Editar.
+ * [onDone] com o id gravado: B abre/volta ao Detalhe. [onCancel]: B volta (C27 já perguntou).
+ * Só existe com `deps.writes != null`.
+ */
+@Composable
+fun PasswordFormContent(
+    deps: PasswordsDeps,
+    mode: PasswordFormMode,
+    onDone: (resourceId: String) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PasswordFormRoot(deps, mode, onDone, onCancel, modifier)
+}
 
 /**
  * Raiz da aba Senhas (F4-06, F4-07, F4-12): lista, busca, pastas com trilha, filtros.
@@ -35,8 +72,10 @@ fun PasswordsContent(
     deps: PasswordsDeps,
     onOpenItem: (resourceId: String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Fase 5: "+ Nova senha" (só com `deps.writes`); argumento = pasta aberta ("" = raiz). */
+    onNewPassword: (folderId: String) -> Unit = {},
 ) {
-    PasswordsRoot(deps, onOpenItem, modifier)
+    PasswordsRoot(deps, onOpenItem, modifier, onNewPassword)
 }
 
 /**
@@ -51,8 +90,14 @@ fun PasswordDetailContent(
     onOpenUser: (userId: String) -> Unit,
     onOpenGroup: (groupId: String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Fase 5: "Editar" (B abre PasswordFormContent em modo Edit). */
+    onEdit: (resourceId: String) -> Unit = {},
+    /** Fase 5: "Compartilhar" e "Gerenciar" em Quem tem acesso (só dono; B abre ui/share). */
+    onShare: (resourceId: String) -> Unit = {},
+    /** Fase 5: item excluído pelo próprio Detalhe; B volta à lista. */
+    onDeleted: () -> Unit = {},
 ) {
-    PasswordDetailRoot(deps, resourceId, onOpenUser, onOpenGroup, modifier)
+    PasswordDetailRoot(deps, resourceId, onOpenUser, onOpenGroup, modifier, onEdit, onShare, onDeleted)
 }
 
 /**

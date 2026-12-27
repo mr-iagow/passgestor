@@ -66,6 +66,10 @@ type resourceView struct {
 	Modified       string   `json:"modified"`
 	Expired        string   `json:"expired"`
 	Unreadable     bool     `json:"unreadable"`
+	// Fase 5 (contrato 10.1): nível da conta no item (owner|update|read; vazio
+	// se o servidor não mandar) e id do favorito (vazio se não é favorito).
+	Permission string `json:"permission"`
+	FavoriteID string `json:"favoriteId"`
 }
 
 type folderView struct {
@@ -73,6 +77,7 @@ type folderView struct {
 	Name           string `json:"name"`
 	FolderParentID string `json:"folderParentId"`
 	Unreadable     bool   `json:"unreadable"`
+	Permission     string `json:"permission"` // Fase 5: nível da conta na pasta
 }
 
 type permissionView struct {
@@ -399,6 +404,12 @@ func (s *Session) viewResource(ctx context.Context, r *pbResource, types map[str
 		Owned:    r.Permission != nil && r.Permission.Type == permOwner,
 		Modified: fmtTime(r.Modified), Expired: fmtTime(r.Expired),
 	}
+	if r.Permission != nil {
+		v.Permission = level(r.Permission.Type)
+	}
+	if r.Favorite != nil {
+		v.FavoriteID = r.Favorite.ID
+	}
 	rt := types[strings.ToLower(r.ResourceTypeID)]
 	if rt != nil {
 		v.Type = rt.Slug
@@ -482,6 +493,13 @@ type pbFolder struct {
 	Metadata        string              `json:"metadata"`
 	MetadataKeyID   string              `json:"metadata_key_id"`
 	MetadataKeyType api.MetadataKeyType `json:"metadata_key_type"`
+	Permission      *struct {
+		Type int `json:"type"`
+	} `json:"permission"` // contain[permission] (Fase 5)
+}
+
+type foldersQuery struct {
+	ContainPermission bool `url:"contain[permission],omitempty"`
 }
 
 // ListFolders devolve JSON [Folder]. Pasta com metadados cifrados (se o
@@ -494,13 +512,16 @@ func (s *Session) ListFolders() (string, error) {
 	}
 	defer cancel()
 	var list []pbFolder
-	if status, err := s.get(ctx, "/folders.json", nil, &list); err != nil {
+	if status, err := s.get(ctx, "/folders.json", foldersQuery{ContainPermission: true}, &list); err != nil {
 		return "", s.mapErr(status, err, false)
 	}
 	defer s.dropPendingKeys()
 	out := make([]folderView, 0, len(list))
 	for _, f := range list {
 		v := folderView{ID: f.ID, Name: f.Name, FolderParentID: f.FolderParentID}
+		if f.Permission != nil {
+			v.Permission = level(f.Permission.Type)
+		}
 		if f.Metadata != "" {
 			v.Name = ""
 			raw, err := s.rawMetadata(ctx, f.ID, f.MetadataKeyID, f.MetadataKeyType, f.Metadata, false)
@@ -560,11 +581,22 @@ func (s *Session) ResourcePermissions(id string) (string, error) {
 	if !validID(id) {
 		return "", fail(codeInput, "id de item inválido")
 	}
+	out, err := s.permissionsView(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return toJSON(out)
+}
+
+// permissionsView: corpo de ResourcePermissions, também usado por
+// shareResource (Fase 5) para devolver o resultado.
+func (s *Session) permissionsView(ctx context.Context, id string) ([]permissionView, error) {
 	var list []pbPermission
 	q := permissionsQuery{ContainUser: true, ContainProfile: true, ContainGroup: true}
 	if status, err := s.get(ctx, "/permissions/resource/"+id+".json", q, &list); err != nil {
-		return "", s.mapErr(status, err, true)
+		return nil, s.mapErr(status, err, true)
 	}
+	var err error
 	out := make([]permissionView, 0, len(list))
 	var users map[string]userView
 	var groups map[string]string
@@ -577,7 +609,7 @@ func (s *Session) ResourcePermissions(id string) (string, error) {
 			} else {
 				if groups == nil {
 					if groups, err = s.groupNames(ctx); err != nil {
-						return "", err
+						return nil, err
 					}
 				}
 				v.Name = groups[v.ID]
@@ -590,7 +622,7 @@ func (s *Session) ResourcePermissions(id string) (string, error) {
 			} else {
 				if users == nil {
 					if users, err = s.userIndex(ctx); err != nil {
-						return "", err
+						return nil, err
 					}
 				}
 				u := users[v.ID]
@@ -600,7 +632,7 @@ func (s *Session) ResourcePermissions(id string) (string, error) {
 		}
 		out = append(out, v)
 	}
-	return toJSON(out)
+	return out, nil
 }
 
 func (s *Session) userIndex(ctx context.Context) (map[string]userView, error) {

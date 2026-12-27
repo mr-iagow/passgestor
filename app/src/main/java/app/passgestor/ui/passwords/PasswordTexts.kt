@@ -7,6 +7,7 @@ import app.passgestor.data.ErrorKind
 import app.passgestor.data.PermissionLevel
 import app.passgestor.ui.UiError
 import app.passgestor.ui.message
+import app.passgestor.ui.writeMessage
 
 /**
  * Mensagem de erro das telas de senha (F4-09 item 4, F4-10 itens 5 e 6, F4-13): textos
@@ -47,4 +48,34 @@ internal fun copyMessageRes(kind: CopyKind): Int = when (kind) {
     CopyKind.USERNAME -> R.string.passwords_copied_username
     CopyKind.URL -> R.string.passwords_copied_url
     CopyKind.EMPTY -> R.string.passwords_copy_empty
+}
+
+/**
+ * Texto próprio de um erro de escrita de senha, conforme a ação (F5-01 item 7, F5-02 item 7,
+ * F5-03 item 6, F5-06 item 5, C23); null = texto comum ([app.passgestor.ui.writeMessage]).
+ */
+internal fun passwordWriteErrorRes(kind: ErrorKind, context: PasswordWriteContext?): Int? = when (kind) {
+    ErrorKind.PERMISSION_DENIED -> when (context) {
+        PasswordWriteContext.CREATE_IN_FOLDER -> R.string.passwords_create_denied
+        PasswordWriteContext.MOVE -> R.string.passwords_move_denied
+        PasswordWriteContext.FOLDER_CREATE -> R.string.passwords_folder_create_denied
+        PasswordWriteContext.FOLDER_RENAME -> R.string.passwords_folder_rename_denied
+        else -> R.string.passwords_error_permission_item
+    }
+    ErrorKind.RESOURCE_GONE -> when (context) {
+        PasswordWriteContext.EDIT -> R.string.passwords_form_gone_while_editing
+        PasswordWriteContext.DELETE -> R.string.passwords_delete_already_gone
+        PasswordWriteContext.FOLDER_CREATE -> R.string.passwords_folder_parent_gone
+        PasswordWriteContext.FOLDER_RENAME -> R.string.passwords_folder_gone
+        else -> R.string.passwords_detail_gone
+    }
+    ErrorKind.UNREACHABLE -> R.string.users_error_no_response
+    else -> null
+}
+
+/** Mensagem de erro de escrita de senha (C2: texto do servidor quando não há texto próprio). */
+@Composable
+fun passwordWriteMessage(error: UiError, context: PasswordWriteContext?): String {
+    val res = passwordWriteErrorRes(error.kind, context)
+    return if (res != null) stringResource(res) else error.writeMessage("")
 }

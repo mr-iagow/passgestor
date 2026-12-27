@@ -145,7 +145,9 @@
     <string name="main_actions_lock">Bloquear agora</string>
     <string name="main_actions_invite">Convidar usuário</string>
     <string name="main_actions_suspend_reactivate">Suspender ou reativar</string>
-    <string name="main_actions_footer_off">Modo somente leitura. Para convidar, editar, suspender e reativar, ligue Permitir alterações.</string>
+    <string name="main_actions_passwords">Senhas</string>
+    <string name="main_actions_new_password">Nova senha</string>
+    <string name="main_actions_footer_off">Modo somente leitura. Para convidar, editar, suspender, reativar e alterar senhas, ligue Permitir alterações.</string>
     <string name="main_actions_footer_on">Alterações permitidas até o próximo bloqueio.</string>
     <string name="main_actions_back_to_read_only">Voltar ao somente leitura</string>
 
@@ -160,6 +162,16 @@
     <string name="main_activity_action_role">Papel de %1$s: %2$s</string>
     <string name="main_activity_action_reset_mfa">MFA de %1$s redefinido</string>
     <string name="main_activity_action_resend">Ativação reenviada para %1$s</string>
+    <string name="main_activity_action_resource_create">Senha criada: %1$s</string>
+    <string name="main_activity_action_resource_update">Senha alterada: %1$s</string>
+    <string name="main_activity_action_resource_delete">Senha excluída: %1$s</string>
+    <string name="main_activity_action_resource_share">Compartilhamento alterado: %1$s</string>
+    <string name="main_activity_action_resource_move">Senha movida: %1$s</string>
+    <string name="main_activity_action_resource_move_to">Movida para %2$s: %1$s</string>
+    <string name="main_activity_action_resource_favorite">Favorita: %1$s</string>
+    <string name="main_activity_action_resource_unfavorite">Favorita removida: %1$s</string>
+    <string name="main_activity_action_folder_create">Pasta criada: %1$s</string>
+    <string name="main_activity_action_folder_rename">Pasta renomeada: %1$s</string>
     <string name="main_activity_outcome_success">Sucesso</string>
     <string name="main_activity_outcome_failed">Falha</string>
     <string name="main_activity_outcome_blocked">Bloqueada</string>
@@ -172,6 +184,13 @@
     <string name="main_activity_reason_invalid">dados inválidos</string>
     <string name="main_activity_reason_not_pending">conta já ativada</string>
     <string name="main_activity_reason_unavailable">não permitido pelo servidor</string>
+    <string name="main_activity_reason_conflict">alterado por outra pessoa</string>
+    <string name="main_activity_reason_permission">sem permissão no item</string>
+    <string name="main_activity_reason_no_owner">item ficaria sem dono</string>
+    <string name="main_activity_reason_gone">item excluído ou sem acesso</string>
+    <string name="main_activity_reason_permission_folder">sem permissão na pasta</string>
+    <string name="main_activity_reason_gone_folder">pasta excluída ou sem acesso</string>
+    <string name="main_activity_reason_metadata_key">chave de metadados</string>
     <string name="main_activity_when_today">Hoje, %1$s</string>
     <string name="main_activity_when_yesterday">Ontem, %1$s</string>
     <string name="main_activity_when_day">%1$s, %2$s</string>
@@ -264,4 +283,35 @@
     <string name="main_calls_duration_s">%1$s s</string>
     <string name="main_calls_request">%1$s %2$s</string>
     <string name="main_calls_meta">%1$s · %2$s · %3$s</string>
+
+    <!-- Fase 5: rotas de senha -->
+    <string name="main_title_new_password">Nova senha</string>
+    <string name="main_title_edit_password">Editar %1$s</string>
+    <string name="main_title_edit_password_unnamed">Editar senha</string>
+    <string name="main_title_share_password">Compartilhar %1$s</string>
+    <string name="main_title_share_password_unnamed">Compartilhar</string>
+
+    <!-- Fase 5 (F5-17): chave de metadados -->
+    <string name="main_title_metadata_key">Chave de metadados</string>
+    <string name="main_settings_metadata_key">Chave de metadados</string>
+    <string name="main_metadata_key_not_confirmed">Ainda não confirmada</string>
+    <string name="main_metadata_key_loading">Carregando…</string>
+    <string name="main_metadata_key_vault_failed">Não foi possível ler agora</string>
+    <string name="main_metadata_key_dialog_title">Confirmar a chave de metadados</string>
+    <string name="main_metadata_key_dialog_text">Esta chave cifra nome, usuário e URLs dos itens no servidor. Confira com a impressão digital mostrada no Passbolt pelo computador ou com o administrador do Passbolt.</string>
+    <string name="main_metadata_key_fingerprint_label">Impressão digital</string>
+    <string name="main_metadata_key_trust">Confiar</string>
+    <string name="main_metadata_key_intro">Esta chave cifra nome, usuário e URLs dos itens no servidor. O app só grava com a chave que você confirmou.</string>
+    <string name="main_metadata_key_trusted_label">Confiada neste aparelho</string>
+    <string name="main_metadata_key_current_label">Chave atual do servidor</string>
+    <string name="main_metadata_key_not_confirmed_hint">Você confirma a chave na primeira vez que criar ou editar uma senha.</string>
+    <string name="main_metadata_key_same">A chave do servidor é a mesma que você confirmou.</string>
+    <string name="main_metadata_key_changed">A chave de metadados do servidor mudou desde que você a confirmou. O app não grava até você conferir e confiar na nova chave.</string>
+    <string name="main_metadata_key_replace">Confiar na nova chave</string>
+    <string name="main_metadata_key_replace_hint">Confira a nova impressão digital com o Passbolt pelo computador ou com o administrador do Passbolt antes de confiar. A biometria é pedida.</string>
+    <string name="main_metadata_key_unavailable">Sua conta não tem acesso à chave de metadados deste servidor. Fale com o administrador do Passbolt.</string>
+    <string name="main_metadata_key_replaced">Nova chave de metadados confiada.</string>
+    <string name="main_metadata_key_replace_failed">Não foi possível confiar na nova chave. Tente de novo.</string>
+    <string name="main_metadata_key_too_many">Muitas tentativas de biometria. Tente de novo mais tarde.</string>
+    <string name="main_metadata_key_changed_detail">A chave de metadados do servidor mudou desde que você a confirmou. Nada foi gravado.\n\nConfiada: %1$s\nAtual: %2$s\n\nConfira e, se for o caso, confie na nova em Ajustes > Segurança > Chave de metadados.</string>
 </resources>

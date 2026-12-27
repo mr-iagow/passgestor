@@ -2,7 +2,14 @@ package app.passgestor.fakes
 
 import app.passgestor.data.CoreException
 import app.passgestor.data.Folder
+import app.passgestor.data.MetadataKeyInfo
+import app.passgestor.data.ResourceInput
+import app.passgestor.data.ShareChange
+import app.passgestor.data.ShareSimulation
+import app.passgestor.data.TotpInfo
+import app.passgestor.data.TotpInput
 import app.passgestor.data.Permission
+import app.passgestor.data.PermissionLevel
 import app.passgestor.data.Resource
 import app.passgestor.data.SecretData
 import app.passgestor.data.ServerInfo
@@ -360,6 +367,75 @@ class FakePassboltGateway : PassboltGateway {
     }
 
     override suspend fun serverInfo(): ServerInfo { read("serverInfo"); return server }
+
+    // ---------------------------------------------------------------- Fase 5 (escrita de senhas)
+    // Passam por write(): SESSION_EXPIRED (strict), READ_ONLY, writeResults/writeError, writes.
+
+    /** Últimas entradas recebidas (para conferir o que a tela mandou; contêm segredo fictício). */
+    val resourceInputs: MutableList<ResourceInput> = mutableListOf()
+    val shareChanges: MutableList<List<ShareChange>> = mutableListOf()
+    /** Devolvido por create/update/setFavorite; null = primeiro de [resources] ou um fictício. */
+    var writtenResource: Resource? = null
+    var shareSimulation: ShareSimulation = ShareSimulation(emptyList(), emptyList())
+    var sharedPermissions: List<Permission> = emptyList()
+    var metadataKey: MetadataKeyInfo = MetadataKeyInfo("A".repeat(40), trusted = false)
+    var trustedFingerprints: MutableList<String> = mutableListOf()
+    var totpInfos: Map<String, TotpInfo> = emptyMap()
+    var preview: TotpCode = TotpCode("", "123456", 6, 30, 30, null)
+
+    private fun written(): Resource = writtenResource ?: resources.firstOrNull()
+        ?: error("FakePassboltGateway: configure writtenResource ou resources")
+
+    override suspend fun createResource(input: ResourceInput): Resource {
+        resourceInputs += input; write("createResource"); return written()
+    }
+
+    override suspend fun updateResource(id: String, expectedModified: String, input: ResourceInput): Resource {
+        resourceInputs += input; write("updateResource", id, expectedModified); return written()
+    }
+
+    override suspend fun deleteResource(id: String) = write("deleteResource", id)
+
+    override suspend fun moveResource(id: String, folderParentId: String) = write("moveResource", id, folderParentId)
+
+    /** Devolvido por createFolder/renameFolder; null = pasta fictícia com o nome pedido. */
+    var writtenFolder: Folder? = null
+
+    override suspend fun createFolder(name: String, folderParentId: String): Folder {
+        write("createFolder", name, folderParentId)
+        return writtenFolder ?: Folder("pasta-nova", name, folderParentId, false, PermissionLevel.OWNER)
+    }
+
+    override suspend fun renameFolder(id: String, name: String): Folder {
+        write("renameFolder", id, name)
+        return writtenFolder ?: folders.firstOrNull { it.id == id }?.copy(name = name)
+            ?: Folder(id, name, "", false, PermissionLevel.OWNER)
+    }
+
+    override suspend fun setFavorite(id: String, on: Boolean): Resource {
+        write("setFavorite", id, on.toString()); return written()
+    }
+
+    override suspend fun simulateShare(id: String, changes: List<ShareChange>): ShareSimulation {
+        read("simulateShare"); shareChanges += changes; return shareSimulation
+    }
+
+    override suspend fun shareResource(id: String, changes: List<ShareChange>): List<Permission> {
+        shareChanges += changes; write("shareResource", id); return sharedPermissions
+    }
+
+    override suspend fun metadataKeyInfo(): MetadataKeyInfo { read("metadataKeyInfo"); return metadataKey }
+
+    override suspend fun trustMetadataKey(fingerprint: String) {
+        calls += "trustMetadataKey"; trustedFingerprints += fingerprint
+        metadataKey = metadataKey.copy(trusted = fingerprint.isNotEmpty() && fingerprint == metadataKey.fingerprint)
+    }
+
+    override suspend fun totpInfo(id: String): TotpInfo {
+        read("totpInfo"); return totpInfos[id] ?: raise(error(ErrorKind.TOTP_INVALID, "sem TOTP"))
+    }
+
+    override suspend fun totpPreview(totp: TotpInput): TotpCode { read("totpPreview"); return preview }
 
     override fun drainCalls(): String {
         drainCallsCalls++

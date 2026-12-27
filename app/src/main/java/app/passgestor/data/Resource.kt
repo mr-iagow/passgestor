@@ -30,6 +30,10 @@ data class Resource(
     val expired: String,
     /** Metadado que não decifra: [name] vazio; a tela mostra "Item sem nome legível". */
     val unreadable: Boolean,
+    /** Fase 5 (contrato 10.1): nível da conta no item; esconde ações sem permissão (F5-12). */
+    val permission: PermissionLevel = PermissionLevel.UNKNOWN,
+    /** Fase 5: id do favorito ("" se não é favorito). */
+    val favoriteId: String = "",
 )
 
 data class Folder(
@@ -38,6 +42,8 @@ data class Folder(
     /** "" = raiz. */
     val folderParentId: String,
     val unreadable: Boolean,
+    /** Fase 5: nível da conta na pasta (seletor de destino, F5-06). */
+    val permission: PermissionLevel = PermissionLevel.UNKNOWN,
 )
 
 enum class PermissionKind { USER, GROUP }
@@ -140,12 +146,27 @@ fun parseResources(json: String): List<Resource> = JSONArray(json).objects().map
         modified = o.str("modified"),
         expired = o.str("expired"),
         unreadable = o.optBoolean("unreadable"),
+        permission = levelOf(o.str("permission")),
+        favoriteId = o.str("favoriteId"),
     )
 }
 
-fun parseFolders(json: String): List<Folder> = JSONArray(json).objects().mapNotNull { o ->
-    val id = o.str("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-    Folder(id, o.safe("name"), o.str("folderParentId"), o.optBoolean("unreadable"))
+internal fun levelOf(s: String): PermissionLevel = when (s) {
+    "owner" -> PermissionLevel.OWNER
+    "update" -> PermissionLevel.UPDATE
+    "read" -> PermissionLevel.READ
+    else -> PermissionLevel.UNKNOWN
+}
+
+fun parseFolders(json: String): List<Folder> = JSONArray(json).objects().mapNotNull(::folderOf)
+
+/** Uma pasta (createFolder/renameFolder). Sem id: erro de formato. */
+fun parseFolder(json: String): Folder =
+    folderOf(JSONObject(json)) ?: throw org.json.JSONException("pasta sem id")
+
+private fun folderOf(o: JSONObject): Folder? {
+    val id = o.str("id").takeIf { it.isNotBlank() } ?: return null
+    return Folder(id, o.safe("name"), o.str("folderParentId"), o.optBoolean("unreadable"), levelOf(o.str("permission")))
 }
 
 fun parsePermissions(json: String): List<Permission> = JSONArray(json).objects().mapNotNull { o ->
@@ -154,12 +175,7 @@ fun parsePermissions(json: String): List<Permission> = JSONArray(json).objects()
         "group" -> PermissionKind.GROUP
         else -> return@mapNotNull null
     }
-    val level = when (o.str("level")) {
-        "owner" -> PermissionLevel.OWNER
-        "update" -> PermissionLevel.UPDATE
-        "read" -> PermissionLevel.READ
-        else -> PermissionLevel.UNKNOWN
-    }
+    val level = levelOf(o.str("level"))
     Permission(kind, o.str("id"), o.safe("name"), o.safe("email"), level)
 }
 

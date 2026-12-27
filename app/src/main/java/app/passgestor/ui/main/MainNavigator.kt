@@ -37,8 +37,22 @@ sealed interface MainScreen {
     /** "Editar usuário" (F3-02), aberto pelo Detalhe. */
     data class EditUser(val userId: String) : MainScreen
 
+    /** Fase 5 (F5-01): "Nova senha"; [folderId] = pasta aberta na lista ("" = raiz). */
+    data class NewPassword(val folderId: String) : MainScreen
+
+    /** Fase 5 (F5-02): "Editar" do Detalhe da senha. */
+    data class EditPassword(val resourceId: String) : MainScreen
+
+    /** Fase 5 (F5-05): "Compartilhar" do Detalhe da senha (só dono). */
+    data class SharePassword(val resourceId: String) : MainScreen
+
+    /** Fase 5 (F5-17): Ajustes > Segurança > "Chave de metadados" (consulta também com o modo desligado). */
+    data object MetadataKey : MainScreen
+
     /** Só existe com "Permitir alterações" ligado (C11). */
-    val isWrite: Boolean get() = this is InviteUser || this is EditUser
+    val isWrite: Boolean
+        get() = this is InviteUser || this is EditUser ||
+            this is NewPassword || this is EditPassword || this is SharePassword
 
     /** Confirmação "Sair deste aparelho?": sem barras (F2-07 item 4). */
     data object SignOut : MainScreen
@@ -83,6 +97,17 @@ data class NavState(
         return popped.openRoot(target)
     }
 
+    /**
+     * Troca a tela do topo por [screen] (Nova senha salva → Detalhe do item novo, F5-01 item 6).
+     * Sem tela interna, só empilha.
+     */
+    fun replaceTop(screen: MainScreen): NavState {
+        if (stack.isEmpty()) return push(screen)
+        val base = stack.dropLast(1)
+        val next = if (base.lastOrNull() == screen) base else base + screen
+        return copy(stacks = stacks + (tab to next))
+    }
+
     /** Telas de escrita (Convidar, Editar) fora de todas as pilhas: modo voltou a somente leitura. */
     fun dropWriteScreens(): NavState {
         val cleaned = stacks.mapValues { (_, list) -> list.filterNot(MainScreen::isWrite) }
@@ -117,6 +142,10 @@ class MainNavigator : ViewModel() {
 
     fun dropWriteScreens() {
         _state.value = _state.value.dropWriteScreens()
+    }
+
+    fun replaceTop(screen: MainScreen) {
+        _state.value = _state.value.replaceTop(screen)
     }
 
     fun finishTo(tab: MainTab) {

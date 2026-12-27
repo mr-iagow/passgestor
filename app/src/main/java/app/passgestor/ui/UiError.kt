@@ -50,6 +50,11 @@ fun UiError.message(): String = when (kind) {
     ErrorKind.RESOURCE_GONE -> stringResource(R.string.error_resource_gone)
     ErrorKind.DECRYPT_FAILED -> stringResource(R.string.error_decrypt_failed)
     ErrorKind.TOTP_INVALID -> stringResource(R.string.error_totp_invalid)
+    ErrorKind.CONFLICT -> stringResource(R.string.error_conflict)
+    ErrorKind.PERMISSION_DENIED -> stringResource(R.string.error_permission_denied)
+    ErrorKind.NO_OWNER -> stringResource(R.string.error_no_owner)
+    ErrorKind.METADATA_KEY_UNTRUSTED -> stringResource(R.string.error_metadata_key_untrusted)
+    ErrorKind.METADATA_KEY_UNAVAILABLE -> stringResource(R.string.error_metadata_key_unavailable)
     ErrorKind.CONFIRMATION_MISMATCH -> stringResource(R.string.error_not_allowed, detail)
     ErrorKind.UNKNOWN ->
         if (detail.isBlank()) stringResource(R.string.error_unknown_empty)

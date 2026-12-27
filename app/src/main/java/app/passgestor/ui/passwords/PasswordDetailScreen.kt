@@ -73,7 +73,10 @@ import kotlinx.coroutines.launch
 /** Prefixo da chave do ViewModel do Detalhe (um por item, no store do MainShell). */
 private const val DETAIL_KEY = "app.passgestor.ui.passwords.Detail"
 
-/** Detalhe do item (ver [PasswordDetailContent]). Nenhum botão de escrita (C11, C22). */
+/**
+ * Detalhe do item (ver [PasswordDetailContent]). Sem `deps.writes`, nenhum botão de escrita (C11);
+ * com o modo ligado, as ações por nível de F5-12 (Editar, Compartilhar, Mover, Favoritar, Excluir).
+ */
 @Composable
 internal fun PasswordDetailRoot(
     deps: PasswordsDeps,
@@ -81,6 +84,9 @@ internal fun PasswordDetailRoot(
     onOpenUser: (String) -> Unit,
     onOpenGroup: (String) -> Unit,
     modifier: Modifier,
+    onEdit: (String) -> Unit = {},
+    onShare: (String) -> Unit = {},
+    onDeleted: () -> Unit = {},
 ) {
     val repo = deps.repo
     val passwords by repo.passwords.collectAsState()
@@ -94,18 +100,47 @@ internal fun PasswordDetailRoot(
         )
     }
     val state by vm.state.collectAsState()
+    val res = LocalResources.current
     LaunchedEffect(Unit) { repo.ensurePasswords() }
     val data = passwords.data
     val resource = data?.resources?.firstOrNull { it.id == resourceId }
     val present = resource != null
     val hasTotp = resource?.hasTotp == true && kindOf(resource) != ResourceKind.UNSUPPORTED
+    val writesOn = deps.writes != null
     // Ao abrir (e ao voltar): "Quem tem acesso" e o código TOTP. O segredo, só por toque (C18).
-    LaunchedEffect(present, hasTotp) { if (present) vm.start(hasTotp) }
+    // Com alterações ligadas, "Quem tem acesso" é recarregado ao voltar (C26: depois de
+    // Compartilhar ou Editar) e quando o item muda na lista.
+    LaunchedEffect(present, hasTotp, resource?.modified) {
+        resource?.let { vm.start(hasTotp, reloadPermissions = writesOn, version = it.modified) }
+    }
     LeaveEffect(vm::leave)
+
+    // Fase 5: ações de escrita (F5-03, F5-06, F5-07, F5-12).
+    val actionsVm: PasswordActionsViewModel = viewModel(key = "$DETAIL_KEY:actions:$resourceId") {
+        PasswordActionsViewModel(clock = { Instant.ofEpochMilli(deps.clock()) })
+    }
+    val writeState by actionsVm.state.collectAsState()
+    val lockBusy by PasswordWriteLock.Global.busy.collectAsState()
+    val currentDeps by rememberUpdatedState(deps)
+    val currentOnDeleted by rememberUpdatedState(onDeleted)
+    LeaveEffect(actionsVm::discard)
+    LaunchedEffect(writeState.done) {
+        val done = writeState.done ?: return@LaunchedEffect
+        val text = when (done.action) {
+            DetailWrite.FAVORITE ->
+                res.getString(if (done.on) R.string.passwords_favorite_done_on else R.string.passwords_favorite_done_off)
+            DetailWrite.MOVE -> res.getString(R.string.passwords_move_done, done.folderName.ifBlank { res.getString(R.string.passwords_root) })
+            DetailWrite.DELETE ->
+                if (done.alreadyGone) res.getString(R.string.passwords_delete_already_gone)
+                else res.getString(R.string.passwords_delete_done, done.name.ifBlank { res.getString(R.string.passwords_unreadable_name) })
+        }
+        currentDeps.writes?.onMessage?.invoke(text)
+        actionsVm.consumeDone()
+        if (done.action == DetailWrite.DELETE) currentOnDeleted()
+    }
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val res = LocalResources.current
     LaunchedEffect(state.message) {
         val kind = state.message ?: return@LaunchedEffect
         vm.consumeMessage()
@@ -133,6 +168,8 @@ internal fun PasswordDetailRoot(
                 loading = passwords.loading,
             )
             data == null -> CenteredProgress()
+            // Item recém-criado (F5-01 item 6) ainda não está na lista que recarrega.
+            resource == null && passwords.loading -> CenteredProgress()
             resource == null -> Column(Modifier.fillMaxSize().padding(16.dp)) {
                 MessageCard(text = stringResource(R.string.passwords_detail_gone), tone = MessageTone.INFO)
             }
@@ -159,7 +196,33 @@ internal fun PasswordDetailRoot(
                         openUser = onOpenUser,
                         openGroup = onOpenGroup,
                     ),
+                    writeUi = if (writesOn) {
+                        val env = { currentDeps.writeEnv() }
+                        DetailWriteUi(
+                            actions = detailWriteActions(resource, writesOn),
+                            state = writeState,
+                            lockBusy = lockBusy,
+                            onFavorite = { env()?.let { actionsVm.toggleFavorite(it, resource) } },
+                            onEdit = { onEdit(resource.id) },
+                            onShare = { onShare(resource.id) },
+                            onMove = { actionsVm.openMove(moveBlockedAtOrigin(tree, resource)) },
+                            onDelete = actionsVm::openDelete,
+                            onDismissError = actionsVm::dismissError,
+                        )
+                    } else {
+                        null
+                    },
                 )
+                if (writesOn) {
+                    DetailWriteDialogs(
+                        resource = resource,
+                        tree = tree,
+                        state = writeState,
+                        permissions = state.permissions,
+                        vm = actionsVm,
+                        env = { currentDeps.writeEnv() },
+                    )
+                }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
@@ -203,6 +266,7 @@ internal fun PasswordDetailBody(
     now: Instant,
     clock: () -> Long,
     actions: DetailActions,
+    writeUi: DetailWriteUi? = null,
 ) {
     val kind = kindOf(resource)
     val unsupported = kind == ResourceKind.UNSUPPORTED
@@ -212,7 +276,7 @@ internal fun PasswordDetailBody(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        Header(resource, kind, path, now)
+        Header(resource, kind, path, now, writeUi)
         val cardModifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
         if (gone) {
             MessageCard(text = stringResource(R.string.passwords_detail_gone), modifier = cardModifier)
@@ -231,6 +295,8 @@ internal fun PasswordDetailBody(
         if (unsupported) {
             MessageCard(stringResource(R.string.passwords_detail_unsupported), cardModifier, tone = MessageTone.INFO)
         }
+        // Fase 5: ações por nível (F5-12), só com "Permitir alterações".
+        if (writeUi != null && !gone) DetailWriteSection(writeUi, cardModifier)
 
         // Usuário (cópia normal, F4-04 item 5).
         if (resource.username.isNotBlank()) {
@@ -314,14 +380,21 @@ internal fun PasswordDetailBody(
             SecretError(state, SecretPart.FIELDS)
         }
 
-        SectionHeader(stringResource(R.string.passwords_section_access))
+        AccessHeader(onManage = writeUi?.takeIf { it.actions.manageAccess && !gone }?.let { w -> { w.onShare() } }, enabled = writeUi?.let { !it.disabled } ?: true)
         AccessSection(state.permissions, actions)
+        if (writeUi != null && writeUi.actions.delete && !gone) DangerZone(writeUi)
         Spacer(Modifier.padding(bottom = 24.dp))
     }
 }
 
 @Composable
-private fun Header(resource: Resource, kind: ResourceKind, path: List<app.passgestor.data.Folder>, now: Instant) {
+private fun Header(
+    resource: Resource,
+    kind: ResourceKind,
+    path: List<app.passgestor.data.Folder>,
+    now: Instant,
+    writeUi: DetailWriteUi? = null,
+) {
     val modified = formatDate(resource.modified)
     Column {
         Row(
@@ -343,7 +416,11 @@ private fun Header(resource: Resource, kind: ResourceKind, path: List<app.passge
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (resource.favorite) {
+                    if (writeUi != null && writeUi.actions.favorite) {
+                        // F5-07: a estrela vira botão com o modo ligado.
+                        Spacer(Modifier.width(2.dp))
+                        FavoriteToggle(resource.favorite, writeUi)
+                    } else if (resource.favorite) {
                         Spacer(Modifier.width(6.dp))
                         FavoriteStar(size = 18)
                     }

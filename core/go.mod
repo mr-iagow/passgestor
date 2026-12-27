@@ -14,7 +14,7 @@ require github.com/google/go-querystring v1.2.0 // indirect
 
 require github.com/google/uuid v1.6.0
 
-require github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
+require github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 
 require golang.org/x/crypto v0.62.0 // indirect
 

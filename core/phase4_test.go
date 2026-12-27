@@ -494,7 +494,8 @@ func TestPhase4ListResources(t *testing.T) {
 	want := resourceView{ID: p4RShared, Name: "Wi-Fi escritório", Username: "admin",
 		URIs: []string{"https://exemplo.test", "https://b.exemplo.test"}, Description: "texto dos metadados",
 		FolderParentID: p4FGrand, Type: "v5-default", HasPassword: true, Favorite: true, Owned: true,
-		GroupIDs: []string{p4GroupID}, Modified: "2026-12-27T10:00:00+00:00", Expired: "2026-12-01T00:00:00+00:00"}
+		GroupIDs: []string{p4GroupID}, Modified: "2026-12-27T10:00:00+00:00", Expired: "2026-12-01T00:00:00+00:00",
+		Permission: "owner", FavoriteID: w.byID(p4RShared)["favorite"].(map[string]any)["id"].(string)} // Fase 5 (10.1)
 	if !reflect.DeepEqual(got[p4RShared], want) {
 		t.Fatalf("v5 compartilhado:\n veio %+v\nquer %+v", got[p4RShared], want)
 	}

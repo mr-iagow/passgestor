@@ -892,20 +892,316 @@ Como desenvolvedor, quero testes dos critérios, para aceitar a fase sem regress
 ---
 
 ## Fase 5 · Senhas (escrita)
-Exige "Permitir alterações" ligado (C11), segue C12 a C16 da Fase 3 e grava atividade (F3-05) sem nenhum segredo. Testes só no Passbolt local (F4-14) e, no aceite, só na pasta de teste do usuário.
+**Aceita em 27/12/2026** no celular do usuário, com o servidor real e só itens e pastas "PG teste" (inclui o complemento F5-18).
+Entrega: criar, editar, excluir, compartilhar, mover e favoritar senhas no app, com gerador de senha local e TOTP (digitar, colar `otpauth://` ou ler QR). Tudo exige "Permitir alterações" ligado (C11), segue C12 a C16 da Fase 3 e grava atividade (F3-05) **sem nenhum segredo**. Ordem: núcleo e chave de metadados (F5-11, F5-17) e gerador/campo secreto (F5-04, C24) antes das telas; depois criar e editar (F5-01, F5-02, F5-13, F5-14), favoritar e mover (F5-07, F5-06), excluir (F5-03), compartilhar (F5-05), TOTP (F5-08); ponta a ponta (F5-16), testes (F5-09) e revisão (F5-10) fecham.
+
+**Depois do aceite, o app mexe em qualquer item que a conta já tem no servidor**, conforme a permissão dela em cada um (P7). A restrição a itens "PG teste" vale só durante o roteiro de aceite (P10).
+
+### Premissas
+- **P6 Servidor-alvo:** Passbolt CE 5.10.0 (P4), plugin `metadata` ligado com **chave de metadados compartilhada** (o servidor também guarda uma cópia dela, ver `test/e2e/README.md`). Tipos que o 5.10 deixa criar: `v5-default`, `v5-default-with-totp`, `v5-totp-standalone` e `v5-note`; ele **recusa `v5-password-string`** (CONTRATO 8.6; levantamento do dev-core). O app cria os três primeiros (decisão 9); os equivalentes v4 só se o servidor não permitir v5 **[validar no servidor real: `/metadata/types/settings.json`, lido pelo núcleo no login]**.
+- **P7 Permissões são as do Passbolt (levantamento do dev-core no código do 5.10):** ser admin não dá direito sobre item de outra pessoa (P1). Editar exige "pode editar" ou "dono"; **excluir o servidor também permite com "pode editar"** (decisão 1); compartilhar exige "dono", e o servidor recusa ficar sem dono (400 `at_least_one_owner`); favoritar vale com qualquer acesso; mover exige "pode editar" no item e na pasta de destino (e na de origem, se ela for compartilhada). O servidor é a autoridade final; o núcleo confere antes com dados atuais; a interface só esconde.
+- **P8 Modo de alterações:** como na Fase 3 (F3-08): desligado ao entrar, ligado com a digital, volta a somente leitura em todo bloqueio. Uma confirmação vale até o bloqueio; nenhuma ação de senha pede a digital de novo.
+- **P9 Nada de segredo no aparelho (P5 continua):** o formulário vive só na memória; senha, notas, segredo TOTP e link `otpauth://` digitados nunca vão para disco, estado salvo, log, atividade ou registro de chamadas.
+- **P10 Aceite no servidor real só com itens criados pelo app no próprio roteiro.** Durante o aceite, nenhuma senha real é editada, movida, compartilhada, favoritada ou excluída, nem "para testar rápido". O usuário só **observa** itens reais (para conferir quais botões aparecem).
+- **P11 Ponta a ponta automatizado só no Passbolt local do Docker** (`test/e2e`, `pwsh scripts/e2e.ps1`), com dados fictícios. Nunca contra o servidor da empresa.
+
+### Decisões do usuário (propostas do po; **as 11 aprovadas pelo usuário em 27/12/2026**)
+1. **Quem pode excluir.** Proposta: seguir o servidor: dono **ou** "pode editar", sempre com confirmação (decisão 2). Alternativa: o app restringe a exclusão ao dono.
+2. **Confirmação para excluir.** Proposta: item **só seu** (ninguém mais tem acesso): confirmação simples ("Excluir <nome>?" com "Excluir" vermelho e "Cancelar"). Item **compartilhado** com mais alguém: além disso, digitar o nome do item (o botão só habilita quando bate). Alternativa: confirmação simples sempre.
+3. **Favoritar exige "Permitir alterações"?** Proposta: sim. É escrita no servidor (mesmo só afetando a própria conta) e a regra fica única: com o modo desligado, nenhuma escrita (C11). Grava atividade como as outras.
+4. **Padrão do gerador.** Proposta: 20 caracteres, com maiúsculas, minúsculas, números e símbolos ligados; tamanho de 8 a 64; "Evitar caracteres parecidos" desligado; as opções (nunca a senha) ficam lembradas no aparelho.
+5. **Onde ficam as notas.** Proposta: o campo "Notas" vai **dentro do segredo** (cifrado só para quem tem acesso), nunca nos metadados, que a chave compartilhada decifra e da qual o servidor tem cópia. Uma descrição antiga que já esteja nos metadados continua aparecendo e é preservada ao editar.
+6. **Conflito de edição.** Nem o servidor nem a biblioteca detectam (levantamento do dev-core); o núcleo compara o `modified`. Proposta: o app nunca grava por cima: avisa "Este item foi alterado por outra pessoa. Recarregue e tente de novo." com "Recarregar" (descarta o que você digitou e abre a versão atual) ou "Cancelar" (fica no formulário para copiar o que quiser, sem salvar). Não há "Salvar mesmo assim".
+7. **Próprio acesso no compartilhamento.** Proposta: o app não deixa você remover nem rebaixar o seu próprio acesso (evita perder o item por engano; quem quiser faz pelo computador). Sempre pelo menos um dono.
+8. **Pasta compartilhada.** Mover não muda permissões; a web oferece aplicar as da pasta. Proposta: na Fase 5 o app **só move** (e só cria), **sem aplicar as permissões da pasta**, com aviso: "Mover não muda quem tem acesso a este item. As permissões da pasta não são aplicadas; compartilhe o item, se precisar." Aplicar as permissões da pasta fica sem fase.
+9. **Tipos editáveis.** Proposta: o app cria e edita só "Senha", "Senha + TOTP" e "Só TOTP". Itens de outros tipos (nota, campos extras, PIN, legados como `password-string`) podem ser favoritados, movidos, compartilhados e excluídos, mas "Editar" mostra "Edite este tipo de item no Passbolt pelo computador."
+10. **Senha expirada ao editar.** Proposta: trocar a senha tira a expiração; editar só outros campos não mexe nela; o formulário de um item expirado mostra o aviso com "Gerar nova senha" (F5-14).
+11. **Chave de metadados (REVISAO-FASE4 B3; também decisão do seguranca).** A conferência por assinatura da biblioteca falha em servidores com `zero_knowledge_key_share=false` (a cópia do admin vem assinada pelo servidor). Proposta: na **primeira escrita**, o app mostra a impressão digital da chave de metadados e pede "Confiar" (como no primeiro acesso ao servidor); guarda no cofre; se ela mudar depois, recusa gravar (`METADATA_KEY_UNTRUSTED`) até o usuário conferir e confiar na nova por Ajustes, com a digital (F5-17).
+
+**Decisões técnicas (orquestrador, 27/12/2026; o usuário não objetou):** T1 = CameraX + ZXing core; T2 = não salvar chaves de sessão no servidor (núcleo continua sem `SavePendingSessionKeys`); T3 = colunas do CSV definidas no contrato 11. Texto original: T1 leitor de QR offline sem Google Play Services nem ML Kit (proposta: CameraX + ZXing core, Apache 2.0, sem rede nem telemetria, seção 8.5); T2 se a escrita salva as chaves de sessão de metadados no servidor como a extensão (hoje o núcleo nunca chama `SavePendingSessionKeys`); T3 nomes das colunas do CSV para alvos que são itens (F5-15 item 5).
+
+### Aceite da fase (no celular do usuário, com o servidor real, só com itens criados pelo app no roteiro)
+**Regra de ouro (P10):** durante o roteiro só se escreve em itens com nome começando por **"PG teste"**, criados pelo app neste roteiro. Antes de cada edição, movimento, compartilhamento ou exclusão, conferir o nome no título da tela. Nenhuma senha real é editada, movida, compartilhada, favoritada ou excluída. Senhas: só as do gerador. Segredos TOTP: só os fictícios que o orquestrador entrega (segredo de exemplo público, em link `otpauth://` e em imagem de QR gerada na máquina, sem site externo).
+
+**Pré-requisitos (o usuário prepara no computador, pelo Passbolt web):** (a) uma pasta pessoal vazia **"PG teste"** (não compartilhada); (b) um grupo **"PG teste"** em que ele é o único membro (gerente); (c) opcional: o usuário de teste da Fase 3 reativado e com acesso pelo computador, para conferir o compartilhamento do outro lado; (d) backup recente do Passbolt é recomendado (seção 12); o usuário decide, como na Fase 3. Os agentes não recebem dados nem acessam o servidor real (seção 18).
+
+**Roteiro mínimo (≈ 15 min):** passos 1, 2, 4, 6, 9, 10, 11, 12, 13, 18, 19 e 22. Os demais conferem bordas e podem ficar no Docker se o usuário preferir.
+
+1. **Instalar** por cima da Fase 4: entra com a digital; com "Permitir alterações" desligado, Senhas e Detalhe são iguais à Fase 4 (sem "+ Nova senha", sem ações).
+2. **Ligar alterações** (digital): aparece "+ Nova senha". Só **observar**, sem tocar, um item real em que ele só lê (se houver): só a estrela; e um item real dele: todas as ações (tabela de F5-12).
+3. **Gerador:** "+ Nova senha" > "Gerar": 20 caracteres com as quatro classes; trocar para 12 sem símbolos: a senha mostrada tem 12 caracteres e nenhum símbolo; a força muda; "Usar" preenche o campo mascarado.
+4. **Criar** "PG teste 1" (tipo Senha) na pasta "PG teste": usuário fictício, duas URLs, senha gerada, notas fictícias. Ao salvar pela primeira vez, o app mostra a impressão digital da chave de metadados (F5-17): conferir (com a web ou com o administrador do Passbolt, se for outra pessoa) e tocar "Confiar". Abre o Detalhe com "Senha criada."; na web o item aparece igual (nome, usuário, URLs, notas, senha) e só ele como dono.
+5. **Teclado:** no campo de senha e no de notas o teclado não mostra sugestões; depois, num app de notas, digitar o começo da senha gerada: o teclado não a sugere (Gboard ou Samsung Keyboard).
+6. **Editar** "PG teste 1": trocar o usuário e gerar outra senha: "Alterações salvas." (sem pedir a chave de metadados de novo); na web, usuário e senha novos; no app, "Mostrar" dá a senha nova.
+7. **Conflito:** abrir "Editar" de "PG teste 1" no app; na web, renomear para "PG teste 1b"; no app, mudar a URL e salvar: "Este item foi alterado por outra pessoa. Recarregue e tente de novo.", nada gravado; "Recarregar" mostra "PG teste 1b".
+8. **Descartar:** abrir "Editar", mudar um campo, "Voltar": "Descartar alterações?"; "Descartar" sai sem gravar.
+9. **Favoritar** "PG teste 1b": estrela marcada; aparece em Favoritas; a web mostra o favorito. Desmarcar: some de Favoritas.
+10. **Mover** "PG teste 1b" para a Raiz e de volta para "PG teste": o caminho no Detalhe e a web acompanham; quem tem acesso não muda.
+11. **Compartilhar** "PG teste 1b" com o grupo "PG teste" como "Pode ler": o resumo mostra quem ganha acesso (só ele, membro do grupo, já tem); confirmar; "Quem tem acesso" mostra o grupo, a web também; mudar para "Pode editar"; remover o grupo. A própria linha não permite rebaixar nem remover. Opcional: compartilhar com o usuário de teste ("Pode ler"): o resumo mostra que ele ganha acesso; no computador, entrando como ele, a senha aparece certa (o segredo foi recifrado); depois remover o acesso (o resumo mostra que ele perde).
+12. **TOTP colando o link:** "+ Nova senha", tipo "Só TOTP", "PG teste TOTP": colar o link fictício; algoritmo, dígitos e período se preenchem; a prévia mostra o código; salvar: o código do Detalhe e da aba Códigos é igual ao da extensão no computador no mesmo instante.
+13. **TOTP pelo QR:** "+ Nova senha", tipo "Senha + TOTP", "PG teste QR": tocar "Ler QR": **só agora** o Android pede a câmera; negar: "Sem acesso à câmera. Cole o link ou digite o segredo."; tocar de novo e permitir; apontar para o QR fictício na tela do computador: campos preenchidos, câmera fechada; salvar: código igual ao da extensão.
+14. **Substituir TOTP** de "PG teste TOTP" por outro segredo fictício: o código muda e continua igual ao da extensão. O segredo antigo nunca aparece na tela.
+15. **Sem resposta:** desligar a VPN, editar "PG teste 1b" e salvar: "Sem resposta do servidor. A alteração pode ou não ter sido feita. Confira na lista."; religar: a lista mostra o estado real; nada foi gravado duas vezes.
+16. **Bloqueio no meio:** "+ Nova senha", digitar uma senha, Home e voltar: pede a digital; o formulário sumiu; "Permitir alterações" está desligado; nada do que foi digitado aparece.
+17. **Expirada** (opcional, só se a web permitir definir expiração): marcar "PG teste 1b" como expirada pela web; no app, "Editar" mostra o aviso; gerar e salvar uma senha nova: o selo "Expirada" some no app e na web.
+18. **Excluir** "PG teste 1b", "PG teste TOTP" e "PG teste QR" (confirmação conforme a decisão 2): "Cancelar" não muda nada; confirmar: o item some da lista, de Códigos e da web.
+19. **Atividade:** os passos acima aparecem, mais recente primeiro, com Sucesso/Falha/Sem resposta; o conflito do passo 7 aparece como Falha. Nenhuma linha (nem o CSV, se exportar) tem senha, notas, segredo TOTP, link `otpauth://` ou código.
+20. **Registro de chamadas:** as escritas aparecem só com método, caminho (UUID como `{id}`) e status.
+21. **Tema:** Nova senha, Editar, Gerar, Compartilhar e resumo, Mover, chave de metadados, confirmações e câmera conferidas em Claro e Escuro.
+22. **Limpeza:** a pasta "PG teste" está vazia e nada com "PG teste" sobra na web; o usuário decide o destino da pasta e do grupo de teste (úteis para a Fase 6) e pode tirar a permissão de câmera nas configurações.
 
 | # | História | Agente | Status |
 |---|---|---|---|
-| F5-01 | Criar senha (nome, usuário, URLs, senha, notas; pasta de destino); no Passbolt 5, metadados cifrados com a chave certa **[validar chave de metadados pessoal ou compartilhada]** | dev-core + dev-android | A FAZER |
-| F5-02 | Editar senha e metadados (só com permissão "pode editar" ou "dono") | dev-core + dev-android | A FAZER |
-| F5-03 | Excluir senha com confirmação (só dono) | dev-core + dev-android | A FAZER |
-| F5-04 | Gerador de senhas (tamanho, maiúsculas, números, símbolos; gerado no aparelho, sem rede) | dev-android + dev-seguranca-app | A FAZER |
-| F5-05 | Compartilhar com pessoas e grupos e mudar o nível de acesso (recifra o segredo para cada destinatário; sempre um dono) | dev-core + dev-android | A FAZER |
-| F5-06 | Mover entre pastas | dev-core + dev-android | A FAZER |
-| F5-07 | Marcar e desmarcar favorita | dev-core + dev-android | A FAZER |
-| F5-08 | Criar e editar TOTP (digitar segredo, algoritmo, dígitos e período; ler QR code com a câmera **[decisão do usuário: exige permissão de câmera]**) | dev-core + dev-android | A FAZER |
-| F5-09 | Testes da Fase 5 | testes | A FAZER |
-| F5-10 | Revisão de segurança da Fase 5 | seguranca | A FAZER |
+| F5-01 | Criar senha (tipo, nome, usuário, URLs, senha, notas, pasta de destino; metadados v5 cifrados) | dev-android A (+ núcleo F5-11) | FEITO |
+| F5-02 | Editar senha e metadados (só "pode editar" ou "dono"; recifra para todos com acesso; preserva o que o app não mostra) | dev-android A (+ núcleo F5-11) | FEITO |
+| F5-03 | Excluir com confirmação (dono ou "pode editar") **[decisões 1 e 2]** | dev-core + dev-android A | FEITO |
+| F5-04 | Gerador de senhas local (tamanho, classes, sem rede, padrão forte) **[decisão 4]** | dev-seguranca-app (gerador) + dev-android A (tela) | FEITO |
+| F5-05 | Compartilhar com pessoas e grupos: simular, mostrar quem ganha e perde acesso, confirmar, gravar tudo de uma vez (só dono; sempre um dono) **[decisão 7]** | dev-core + dev-android B | FEITO |
+| F5-06 | Mover entre pastas ("pode editar" no item e no destino; não muda permissões) **[decisão 8]** | dev-core + dev-android A | FEITO |
+| F5-07 | Marcar e desmarcar favorita (qualquer acesso) **[decisão 3]** | dev-core + dev-android A | FEITO |
+| F5-08 | Criar e editar TOTP: digitar, colar `otpauth://`, ler QR (câmera só ao tocar, decisão 8 da Fase 4) | dev-core (prévia) + dev-seguranca-app (link) + dev-android B (seção TOTP, câmera) | FEITO |
+| F5-09 | Testes da Fase 5 | testes | FEITO |
+| F5-10 | Revisão de segurança da Fase 5 | seguranca | FEITO |
+| F5-11 | Núcleo e gateway de escrita de senhas: tipos, metadados v5, permissões, erros novos | dev-core + orquestrador (contrato, gateway) | FEITO |
+| F5-12 | O que aparece com "Permitir alterações", por nível de permissão | dev-android A + B | FEITO |
+| F5-13 | Conflito de edição (outra pessoa editou ao mesmo tempo) **[decisão 6]** | dev-core + dev-android A | FEITO |
+| F5-14 | Senha expirada ao editar (`passwordExpiry`) **[decisão 10]** | dev-core + dev-android A | FEITO |
+| F5-15 | Atividade das ações de senha, sem segredo | dev-seguranca-app (`ActivityLog`, CSV) + dev-android B (textos) + A/B (gravação) | FEITO |
+| F5-16 | Ponta a ponta no Passbolt local (Docker) com dados fictícios de escrita | testes + dev-core | FEITO |
+| F5-17 | Confirmar a chave de metadados no primeiro uso e recusar se mudar **[decisão 11]** | dev-core + dev-seguranca-app (cofre) + dev-android B (diálogo, Ajustes) | FEITO |
+| F5-18 | **Complemento (pedido no aceite, 27/12/2026):** criar pasta (na pasta aberta ou na raiz; fica só da conta) e renomear pasta ("pode editar" ou "dono"); "Raiz (só você)" no destino de Nova senha. Excluir e compartilhar pasta ficam na Fase 6. Contrato 10.9 e 11.8 | dev-core + dev-android A (+ orquestrador: gateway, atividade) | FEITO |
+
+**Aceite do F5-18 (no celular, só com pastas "PG teste"):** (1) em Senhas, na raiz, "Nova pasta" > "PG teste pasta": aparece na lista, abre vazia, a web mostra a pasta só sua; (2) dentro dela, "Nova pasta" > "PG teste sub": aparece como subpasta; (3) criar outra "PG teste sub" no mesmo lugar: "Já existe uma pasta com esse nome aqui.", nada gravado; (4) "Renomear pasta" > "PG teste sub 2": a web acompanha; (5) "+ Nova senha" na raiz: o campo Pasta diz "Raiz (só você)"; (6) Atividade mostra "Pasta criada" e "Pasta renomeada"; (7) limpeza pela web (excluir pasta ainda não existe no app).
+
+### Divisão de arquivos (proposta ao orquestrador; ninguém edita arquivo de outro)
+| Arquivos | Dono |
+|---|---|
+| `core/**` (arquivo próprio, por exemplo `core/phase5.go`, e testes, inclusive ponta a ponta) | dev-core |
+| `security/**`: gerador (`PasswordGenerator`), leitor do link `otpauth://`, campo de texto secreto reaproveitável (C24), impressão digital da chave de metadados no cofre (F5-17), ações novas do `ActivityLog` e CSV; `res/values/strings_security.xml` | dev-seguranca-app |
+| **A:** `ui/passwords/**` (formulário Nova/Editar, folha do gerador, Mover e seletor de pasta, Excluir, Favoritar, ações do Detalhe, conflito, aviso de expirada), `res/values/strings_passwords.xml` | dev-android A |
+| **B:** `ui/share/**` (Compartilhar e resumo, novo), `ui/totp/**` (seção TOTP do formulário e câmera/QR, novo), `ui/main/**` (rotas novas, Central de ações, Ajustes > "Chave de metadados", diálogo de F5-17, textos da Atividade), `res/values/strings_main.xml`, `res/values/strings_share.xml` (novo) | dev-android B |
+| `data/PassboltGateway.kt`, `data/GoPassboltGateway.kt`, `data/*.kt` de modelo, `data/CoreError.kt`, `docs/CONTRATO.md`, `AndroidManifest.xml` (permissão de câmera), Gradle (dependências de T1) | orquestrador (o gateway pode ser delegado a A, como na Fase 3) |
+| `app/src/test/**`, `app/src/androidTest/**`, `test/e2e/**` (dados fictícios da Fase 5) | testes |
+
+- A expõe o formulário com um espaço para a seção TOTP; B entrega `TotpEditorSection` em `ui/totp/**` e A só a chama.
+- B chama Compartilhar a partir do Detalhe (A expõe `onShare`); A chama o seletor de pasta próprio em criar e mover.
+- O diálogo de F5-17 é de B; A recebe um `ensureMetadataKeyTrusted` (ou equivalente do contrato) e o chama antes de salvar.
+- Se houver um só dev-android, a divisão vale como ordem de trabalho (A primeiro).
+
+### Critérios comuns da Fase 5
+Valem C1 a C7, C9, C10 (Fase 2), C11 a C16 (Fase 3) e C17 a C21 (Fase 4). **C22 muda:** as leituras continuam funcionando com `setReadOnly(true)`; as escritas da Fase 5 exigem o modo ligado. Novos:
+- **C23 Permissão por item:** os botões aparecem conforme o nível da conta no item (`permission` do `Resource`, tabela de F5-12), calculado da última carga; o núcleo confere de novo com dados atuais antes de escrever. Nível insuficiente (403 do servidor ou conferência do núcleo, `PERMISSION_DENIED`): "Você não tem permissão para esta ação neste item." e a lista é recarregada. **Não** é sessão expirada. Item excluído ou sem acesso (404): C21.
+- **C24 Segredo digitado:** os campos de senha, notas, segredo TOTP e link `otpauth://` usam o campo secreto de dev-seguranca-app: teclado sem sugestões nem aprendizado (`KeyboardType.Password` ou equivalente, sem autocorreção, `IME_FLAG_NO_PERSONALIZED_LEARNING`), fora do preenchimento automático do sistema (`importantForAutofill=no`), mascarados com "Mostrar"/"Ocultar", sem copiar enquanto mascarados. Os demais campos do formulário também usam `IME_FLAG_NO_PERSONALIZED_LEARNING`. O valor vive só no ViewModel; nunca entra em `rememberSaveable`, `SavedStateHandle`, Bundle, log, `toString`, mensagem de erro, atividade ou registro de chamadas; é descartado ao salvar, cancelar, sair da tela, no bloqueio, na sessão expirada e no logoff. Depois de o sistema matar o app, o formulário não volta.
+- **C25 Metadados v5:** nome, usuário, URLs e descrição são cifrados no núcleo com a chave de metadados compartilhada **cuja impressão digital o usuário confirmou e está no cofre** (F5-17). Sem callback que aceite qualquer chave em silêncio. Chave diferente da confirmada: `METADATA_KEY_UNTRUSTED`; chave indisponível para a conta: `METADATA_KEY_UNAVAILABLE`; nos dois casos nada é gravado. Notas ficam no segredo (decisão 5). Nenhuma chave sai do núcleo.
+- **C26 Depois da escrita:** sucesso recarrega a lista de senhas (`refreshPasswords`), o Detalhe aberto, "Quem tem acesso" e a aba Códigos; o segredo revelado antes da edição é descartado; o código TOTP em memória do item alterado ou excluído é invalidado no núcleo. Filtros e pasta aberta continuam como estavam.
+- **C27 Descartar alterações:** "Voltar" (ou a seta) num formulário com algo mudado pergunta "Descartar alterações?" com "Descartar" e "Continuar editando". Sem mudança, sai direto. O bloqueio descarta sem perguntar (C13).
+- **C28 Escrita precisa:** o ViewModel confere o modo de alterações imediatamente antes de chamar o gateway (não só na composição; REVISAO-FASE3 B2). A atividade grava `NO_RESPONSE` só quando a chamada chegou ao núcleo sem resposta; ação cancelada antes de chegar (fila do mutex, bloqueio) não grava, e ação que voltou com resultado grava o resultado (REVISAO-FASE3 B3). Uma ação de senha por vez em todo o app (botões de escrita desabilitados nas outras telas enquanto uma está em andamento).
+
+### O que aparece na Fase 5 (com "Permitir alterações" ligado)
+Desligado: tudo como na Fase 4.
+
+| Tela | Aparece |
+|---|---|
+| Senhas (lista e dentro de pasta) | botão "+ Nova senha" (a pasta aberta é o destino padrão) |
+| Central de ações | "Nova senha"; rodapé "Para convidar, editar, suspender, reativar e alterar senhas, ligue Permitir alterações." |
+| Detalhe da senha | ações conforme a tabela de F5-12; estrela vira botão (F5-07); "Quem tem acesso" ganha "Gerenciar" (só dono) |
+| Ajustes > Segurança | "Chave de metadados" (F5-17; aparece também com o modo desligado, só para consulta) |
+| Painel, Códigos | sem mudança (Códigos só reflete as alterações, C26) |
+
+---
+
+### F5-11 · Núcleo e gateway de escrita de senhas
+Como admin, quero que o núcleo grave senhas do mesmo jeito que a web do Passbolt 5.10, com a chave de metadados confirmada e as permissões respeitadas, para nada sair ilegível, exposto ou além do que a minha conta pode.
+1. Funções novas (nomes propostos; formato no contrato pelo orquestrador), todas com as regras de `call` (mutex, fora da thread principal, registro de chamadas), timeout de 30 s e **nenhuma repetição automática**: `createResource(json): id`, `updateResource(id, json, baseModified)`, `deleteResource(id)`, `simulateShare(id, mudançasJson)` (devolve quem ganha e quem perde acesso, com membros de grupo expandidos), `shareResource(id, mudançasJson)` (PUT atômico), `moveResource(id, folderId)` (vazio = raiz), `setFavorite(id, ligado)` e `totpPreview(paramsJson)`. Todas, menos `totpPreview` (que não vai à rede), devolvem `READ_ONLY` com o modo desligado.
+2. **Entrada:** tipo (`password`, `password_totp`, `totp`), nome, usuário, URLs, senha, notas, TOTP (segredo, algoritmo, dígitos, período), pasta. O núcleo escolhe o tipo do servidor: `v5-default`, `v5-default-with-totp`, `v5-totp-standalone` quando o servidor permite criar v5 (P6); senão `password-and-description`, `password-description-totp`, `totp`. Nunca `v5-password-string`. Recusa do servidor ao tipo: mensagem do servidor (C2).
+3. **Metadados (C25):** cifrados com a chave compartilhada; antes de usar, o núcleo compara a impressão digital dela com a confirmada (F5-17). Diferente → `METADATA_KEY_UNTRUSTED`; a conta não tem a chave → `METADATA_KEY_UNAVAILABLE`; sem gravar. Chave pessoal só se o servidor exigir **[validar `allow_usage_of_personal_keys` no servidor real]**.
+4. **Segredo:** validado contra o esquema do tipo antes de cifrar (erro cita só o nome do campo, nunca o valor: `INVALID_INPUT`); cifrado para cada pessoa com acesso. Criar: só a conta (decisão 8). Editar com troca de senha, notas ou TOTP: **todas as pessoas com acesso, inclusive pelos grupos**. Compartilhar: as pessoas novas e os membros novos dos grupos acrescentados.
+5. **Editar** só envia segredo se senha, notas ou TOTP mudaram **[validar que o 5.10 aceita `PUT /resources/{id}.json` sem `secrets` para v5]**. O TOTP atual é mantido quando não é substituído. Acrescentar ou retirar TOTP muda o tipo (`v5-default` ↔ `v5-default-with-totp`) **[validar no Docker]**. Campos que o app não mostra (descrição dos metadados, ícone, campos desconhecidos dos metadados e do segredo) voltam ao servidor como vieram.
+6. **Conflito (F5-13):** nem o servidor nem a biblioteca detectam. `updateResource` recebe o `modified` de quando o formulário abriu; o núcleo busca o item atual antes de gravar e, se mudou, devolve `CONFLICT` sem gravar.
+7. **Permissões (C23, P7):** antes de escrever, o núcleo busca o item com a permissão da conta: editar e excluir exigem "pode editar" ou "dono"; compartilhar exige "dono"; mover exige "pode editar" no item e na pasta de destino (e na de origem, se compartilhada); favoritar, qualquer acesso. Insuficiente ou 403 → `PERMISSION_DENIED`. Compartilhar sem nenhum dono no resultado → `NO_OWNER` (o servidor também recusa com 400 `at_least_one_owner`). 404 → `RESOURCE_GONE`.
+8. **Chaves de sessão de metadados:** o núcleo continua sem chamar `SavePendingSessionKeys` e esvazia a fila depois de cada operação (T2).
+9. **Memória:** depois de qualquer escrita, a entrada do `vault` TOTP daquele item sai (excluir também); os tipos de entrada que carregam segredo têm `String()` mascarado; nenhum segredo em mensagem de erro, log ou registro de chamadas.
+10. **Registro de chamadas:** `maskPath` cobre `/resources/{id}.json` (PUT/DELETE), `/share/resource/{id}.json`, `/share/simulate/resource/{id}.json`, `/move/resource/{id}.json`, `/favorites/resource/{id}.json`, `/favorites/{id}.json` e as rotas de chaves de metadados; nunca corpo **[validar as rotas exatas na go-passbolt v0.8.5]**.
+11. **Contrato (orquestrador):** `Resource` ganha `permission` (`owner|update|read`) para esconder botões; o que for preciso para desfavoritar; `Folder` ganha o nível da conta na pasta, para o seletor de F5-06 **[validar `contain[permission]` em `GET /folders.json`]**; parâmetros não secretos do TOTP de um item (algoritmo, dígitos, período) para a tela de editar (F5-08 item 6); funções de F5-17. Novos `ErrorKind`: `CONFLICT`, `PERMISSION_DENIED`, `NO_OWNER`, `METADATA_KEY_UNTRUSTED`, `METADATA_KEY_UNAVAILABLE`.
+12. Testes Go com `httptest`: cada função com sucesso, `READ_ONLY`, `PERMISSION_DENIED`, `NO_OWNER`, `CONFLICT`, `METADATA_KEY_UNTRUSTED`, `METADATA_KEY_UNAVAILABLE`, 400 com mensagem, 403, 404 e timeout; escolha v5/v4; nunca `v5-password-string`; campos desconhecidos preservados; simulação com membros de grupo expandidos; nenhum segredo fictício em JSON de saída, erro, `fmt` ou registro de chamadas; fila de chaves de sessão vazia. `go test ./...` passa e o `.aar` é regerado.
+
+### F5-17 · Confirmar a chave de metadados no primeiro uso
+Como admin, quero conferir e confirmar a chave que cifra os nomes e URLs dos itens antes da primeira gravação, para o app não gravar com uma chave trocada por quem controla o servidor (REVISAO-FASE4 B3).
+1. Na primeira escrita que cifra metadados (criar ou editar) sem impressão digital guardada no cofre, **antes de gravar**, o app mostra "Confirmar a chave de metadados" com a impressão digital (em blocos de 4, monoespaçada) e o texto "Esta chave cifra nome, usuário e URLs dos itens no servidor. Confira com a impressão digital mostrada no Passbolt pelo computador ou com o administrador do Passbolt." **[validar onde a web do 5.10 mostra essa impressão digital]**, com "Confiar" e "Cancelar".
+2. "Cancelar": nada gravado, a ação não acontece, o formulário continua, sem atividade.
+3. "Confiar": a impressão digital é guardada no cofre junto da conta (dev-seguranca-app, cifrada como o resto do cofre, fora do backup) e a gravação segue. Não pede a digital de novo (o modo já foi ligado com ela).
+4. Nas sessões seguintes, o app entrega a impressão digital guardada ao núcleo, que recusa escrever se a chave do servidor for outra: `METADATA_KEY_UNTRUSTED` "A chave de metadados do servidor mudou desde que você a confirmou. Nada foi gravado." com as duas impressões digitais. Leitura não muda (risco B3 aceito para leitura).
+5. Aceitar a chave nova só em Ajustes > Segurança > "Chave de metadados" > "Confiar na nova chave", que mostra as duas impressões digitais e pede a digital. Nunca a partir da tela da ação.
+6. `METADATA_KEY_UNAVAILABLE`: "Sua conta não tem acesso à chave de metadados deste servidor. Nada foi gravado. Fale com o administrador do Passbolt." **[validar a causa e o texto no Docker]**.
+7. Ajustes > Segurança > "Chave de metadados" mostra a impressão digital confiada ou "Ainda não confirmada" (consulta funciona com o modo desligado).
+8. "Sair e apagar chave" apaga também a impressão digital guardada.
+9. Confiar na chave não é escrita no servidor: não gera atividade.
+10. Valem C1, C7, C9, C10, C25. Testes Go: chave igual passa; diferente recusa sem chamada de escrita; sem chave → `METADATA_KEY_UNAVAILABLE`; servidor com `zero_knowledge_key_share` falso e verdadeiro. JVM: diálogo só sem impressão guardada; cancelar não chama escrita; confiar grava no cofre falso; troca só por Ajustes com digital; logoff apaga.
+
+### F5-12 · O que aparece com "Permitir alterações"
+Como admin, quero ver no Detalhe só as ações que a minha permissão no item deixa fazer, para não tentar algo que o Passbolt vai recusar.
+1. Com o modo desligado, nada de escrita aparece (C11); a tela é a da Fase 4.
+2. Ligado, ações do Detalhe por nível (ordem de cima para baixo; "Excluir item" em vermelho, na "Zona de risco"):
+
+| Nível da conta no item | Ações |
+|---|---|
+| Dono | Editar; Compartilhar; Mover; Favoritar (estrela); Excluir item |
+| Pode editar | Editar; Mover; Favoritar; Excluir item (decisão 1) |
+| Pode ler | Favoritar |
+| Tipo não editável (decisão 9) | as do nível, menos Editar, que mostra "Edite este tipo de item no Passbolt pelo computador." |
+| Item ilegível | Favoritar; Excluir item (dono ou pode editar) |
+
+3. O nível vem de `Resource.permission` da última carga (C17); se o servidor discordar, vale C23.
+4. "Quem tem acesso" mostra "Gerenciar" só para dono (abre F5-05).
+5. Valem C1, C7, C9 a C11, C23. Testável na JVM: botões por nível e tipo; nada com o modo desligado.
+
+### F5-01 · Criar senha
+Como admin, quero criar uma senha pelo celular, para guardar um acesso novo no Passbolt sem abrir o computador.
+1. Abre por "+ Nova senha" (Senhas) ou "Nova senha" (Central de ações), só com o modo ligado. Tela "Nova senha": **Tipo** (Senha · Senha + TOTP · Só TOTP; padrão Senha), **Nome**, **Usuário**, **URLs** (uma, com "Adicionar URL"; no servidor só v4, uma só), **Senha** (C24, com "Mostrar" e "Gerar", F5-04; não aparece em Só TOTP), **Notas** (C24, várias linhas, "Protegidas: só quem tem acesso lê"), seção **TOTP** (F5-08, nos tipos com TOTP), **Pasta** (padrão: a pasta aberta na lista, ou "Raiz"; toque abre o seletor de F5-06) e "Salvar".
+2. **Validação local** (o núcleo valida de novo): espaços nas pontas de nome, usuário e URLs são removidos; URLs vazias são ignoradas; nome não vazio ("Informe o nome."); senha não vazia nos tipos com senha ("Informe a senha.") **[validar se o esquema do 5.10 aceita senha vazia]**; tamanhos máximos do esquema do tipo, com "Muito longo (máx. N caracteres)." **[validar os limites no `/resource-types.json`]**. "Salvar" desabilitado enquanto algo estiver inválido.
+3. Pasta de destino compartilhada: aviso "O item fica só seu. As permissões da pasta não são aplicadas; compartilhe o item, se precisar." (decisão 8). Pasta em que a conta não pode pôr itens fica desabilitada no seletor **[validar o nível exigido para criar em pasta]**.
+4. Primeira gravação sem chave de metadados confirmada: F5-17 antes de enviar.
+5. Envio: `createResource` com C12.
+6. Sucesso: abre o Detalhe do item novo com "Senha criada." e C26.
+7. Erros: C2 (inclusive recusa do tipo pelo servidor), C12, C13; `METADATA_KEY_UNTRUSTED`/`METADATA_KEY_UNAVAILABLE` (F5-17); `PERMISSION_DENIED` na pasta "Você não pode criar itens nesta pasta."; `INVALID_INPUT` com o nome do campo. O que foi digitado fica na tela (menos no C13).
+8. "Voltar" com algo digitado: C27.
+9. Grava atividade (F5-15): "Senha criada: <nome>", com tipo e pasta.
+10. Valem C1 a C7, C9 a C16, C23 a C28. Testável na JVM: campos por tipo; cada validação; pasta padrão; botão desabilitado; aviso de pasta compartilhada; sucesso abre o Detalhe; cada erro; nada do formulário em estado salvo.
+
+### F5-02 · Editar senha
+Como admin, quero corrigir nome, usuário, URLs, senha e notas de um item, para manter o acesso certo sem o computador.
+1. Detalhe > "Editar" (dono ou pode editar; tipos da decisão 9). Abrir o formulário busca o segredo (`getSecret`; é toque explícito, C18) com carregando; falha mostra o erro (C2, C3, C20, C21, falha ao decifrar) e o formulário não abre.
+2. Mesmo formulário de F5-01, preenchido, sem o seletor de pasta (mover é F5-06) e sem trocar o tipo (exceto por F5-08 item 6). Senha mascarada com "Mostrar"; TOTP conforme F5-08 item 6.
+3. Item compartilhado: texto abaixo da senha "A senha nova será cifrada para as N pessoas com acesso (inclusive pelos grupos)."
+4. "Salvar alterações" só habilita quando algo mudou e está válido (F5-01 item 2).
+5. Envio: `updateResource(id, dados, baseModified)` com C12 (F5-17 antes, se a chave ainda não foi confirmada).
+6. Sucesso: volta ao Detalhe com "Alterações salvas." e C26 (a senha revelada antes some).
+7. Conflito: F5-13. Expirada: F5-14. Erros como F5-01 item 7, mais `PERMISSION_DENIED` e `RESOURCE_GONE`.
+8. "Voltar": C27.
+9. Grava atividade: "Senha alterada: <nome>", com os **nomes** dos campos mudados ("nome", "usuário", "URLs", "senha", "notas", "TOTP"), nunca valores.
+10. Valem C1 a C7, C9 a C16, C17 a C28. Testável na JVM: abrir busca o segredo uma vez; botão só com mudança; segredo não enviado quando só metadados mudaram (gateway falso); campos não mostrados preservados; cada erro.
+
+### F5-03 · Excluir senha
+Como admin, quero excluir um item que não serve mais, com confirmação, para não apagar por engano um acesso que outras pessoas usam.
+1. Detalhe (dono ou pode editar, decisão 1) > "Zona de risco" > "Excluir item".
+2. Confirmação (decisão 2): "Excluir <nome>?" com "O item some para todos que têm acesso (N pessoas, M grupos). Não dá para desfazer pelo app." **[validar se o 5.10 CE tem como restaurar item excluído]**. Item compartilhado com mais alguém: campo "Digite o nome do item para confirmar" (sem diferenciar maiúsculas nem espaços nas pontas); item sem nome legível: digitar "EXCLUIR". "Excluir" (vermelho) só habilita quando bate. O alcance vem de "Quem tem acesso" já carregado no Detalhe; se ainda não carregou ou falhou, trata como compartilhado.
+3. "Cancelar": nenhuma chamada nem atividade.
+4. Envio: `deleteResource(id)` com C12.
+5. Sucesso: volta à lista (na pasta em que estava) com "<nome> excluído." e C26; o item some de Códigos.
+6. Erros: `PERMISSION_DENIED`; `RESOURCE_GONE` "Este item já tinha sido excluído." e recarrega; C2, C12, C13.
+7. Grava atividade: "Senha excluída: <nome>".
+8. Valem C1 a C7, C9 a C16, C21, C23, C26, C28. Testável na JVM: botão para dono e pode editar, não para leitor; texto com o alcance; digitar o nome só em item compartilhado; cancelar não chama; sucesso; cada erro.
+
+### F5-04 · Gerador de senhas
+Como admin, quero gerar uma senha forte no próprio celular, para não inventar senha fraca nem depender de site.
+1. "Gerar" ao lado do campo senha (criar, editar e o aviso de F5-14) abre a folha "Gerar senha".
+2. **Opções (decisão 4):** tamanho de 8 a 64 (controle deslizante e número; padrão 20); Maiúsculas (A-Z), Minúsculas (a-z), Números (0-9) e Símbolos (os 32 sinais ASCII imprimíveis, sem espaço), todos ligados; "Evitar caracteres parecidos" (0 O o 1 l I | e aspas) desligado.
+3. **Regras (dev-seguranca-app):** pelo menos uma classe (a última não desliga); cada classe ligada aparece pelo menos uma vez; `SecureRandom`, escolha uniforme sem viés de módulo e embaralhamento final com o mesmo gerador; **sem rede** e sem nenhum serviço; nada da senha gravado.
+4. **Força** por texto e cor (seção 16): bits = tamanho × log2(tamanho do alfabeto); "Fraca" abaixo de 60, "Média" de 60 a 79, "Forte" a partir de 80.
+5. A senha aparece na folha em fonte monoespaçada, com "Gerar outra" e "Usar" (preenche o campo, que volta mascarado). Sem "Copiar" na folha. Fechar descarta a senha gerada.
+6. As opções (nunca a senha) ficam lembradas nas preferências do aparelho.
+7. Valem C7, C9, C10, C24. Testável na JVM: limites 8 e 64; cada combinação de classes; cada classe presente em todas as gerações de uma amostra grande; distribuição próxima da uniforme; "evitar parecidos"; limites de força; o gerador não depende do gateway.
+
+### F5-05 · Compartilhar
+Como admin dono de um item, quero dar, mudar e tirar acesso de pessoas e grupos vendo exatamente quem ganha e quem perde acesso, para a equipe usar o item sem eu passar a senha por fora.
+1. Detalhe (só dono) > "Compartilhar" (ou "Gerenciar" em "Quem tem acesso"). Tela "Compartilhar <nome>": acessos atuais de `resourcePermissions` (pessoas e grupos, com nível Dono, Pode editar ou Pode ler, e "Remover"); a própria linha marcada "Você", sem mudar nem remover (decisão 7).
+2. "Adicionar pessoa ou grupo": busca por nome, e-mail ou nome do grupo em `listUsers` e `listGroups` (já em memória ou carregados uma vez); só usuários Ativos podem ser escolhidos; Pendentes aparecem desabilitados com "Ainda não ativou a conta"; Suspensos não aparecem **[validar se o 5.10 aceita compartilhar com suspenso]**; quem já tem acesso não aparece. Novo acesso entra como "Pode ler".
+3. Tudo é rascunho até "Continuar". Trava local: pelo menos um dono ("Precisa haver pelo menos um dono."); "Continuar" desabilitado sem mudança.
+4. **Simulação:** "Continuar" chama `simulateShare` (C12) e abre o resumo: "Ganham acesso" e "Perdem acesso", com as **pessoas** de cada grupo listadas (membros expandidos), mais as mudanças de nível ("Bruno Lima: pode ler → dono"). Se alguém perde acesso: "Quem perde o acesso pode ter visto a senha. Troque a senha depois." Botões "Confirmar" e "Voltar" (volta ao rascunho).
+5. **Gravação:** "Confirmar" chama `shareResource` (C12), que grava tudo de uma vez (ou nada). O núcleo recifra o segredo para cada pessoa que ganha acesso; nenhum segredo sai do núcleo.
+6. Sucesso: volta ao Detalhe com "Compartilhamento salvo." e C26 ("Quem tem acesso" e filtro por grupo atualizados).
+7. Erros: `PERMISSION_DENIED`, `RESOURCE_GONE`, `NO_OWNER` "Precisa haver pelo menos um dono.", C2 (inclusive recusa do servidor se o acesso mudou entre a simulação e a gravação, seguida de recarga de "Quem tem acesso"), C12, C13.
+8. "Voltar" com rascunho mudado: C27.
+9. Grava atividade (uma entrada, só na gravação; a simulação não grava): "Compartilhamento alterado: <nome>", detalhe "+NOC (ler); −Ana Souza; Bruno Lima → dono".
+10. Valem C1 a C7, C9 a C16, C21, C23, C26 a C28. Testável na JVM: busca; Pendente desabilitado; própria linha fixa; último dono; resumo com membros de grupo; aviso de remoção; "Voltar" do resumo não grava; sucesso; cada erro.
+
+### F5-06 · Mover entre pastas
+Como admin, quero mover um item para outra pasta, para manter a organização igual à da web.
+1. Detalhe > "Mover" (dono ou pode editar) abre o seletor: "Raiz (sem pasta)" e a árvore de pastas, com busca por nome; a pasta atual aparece marcada e desabilitada; pastas sem "pode editar" da conta aparecem desabilitadas com "Sem permissão" (usa o nível da pasta, F5-11 item 11). Se a pasta de origem for compartilhada e a conta não puder editar nela, "Mover" mostra "Você não pode tirar itens desta pasta."
+2. Escolher a pasta mostra "Mover para <pasta>" (C12). O mesmo seletor serve para a pasta de destino de F5-01.
+3. **Mover não muda quem tem acesso** (decisão 8). Destino compartilhado: aviso antes de confirmar "Mover não muda quem tem acesso a este item. As permissões da pasta não são aplicadas; compartilhe o item, se precisar."
+4. Sucesso: Detalhe mostra o caminho novo com "Movido para <pasta>." e C26.
+5. Erros: `PERMISSION_DENIED` "Você não pode mover para esta pasta."; `RESOURCE_GONE`; C2, C12, C13.
+6. Grava atividade: "Movida para <pasta>: <nome>", detalhe "de <origem>".
+7. Valem C1 a C7, C9 a C16, C23, C26, C28. Testável na JVM: pasta atual desabilitada; pastas sem permissão; origem compartilhada sem permissão; raiz; busca; aviso; sucesso; erro.
+
+### F5-07 · Favoritar
+Como admin, quero marcar itens como favoritos, para achá-los rápido no filtro Favoritas, como na web.
+1. Com o modo ligado (decisão 3), a estrela do cabeçalho do Detalhe vira botão para qualquer nível de acesso ("Marcar como favorita" / "Desmarcar favorita" para leitor de tela). Desligado, a estrela é só indicação (Fase 4).
+2. Toque: `setFavorite(id, ligado)` com C12 (a estrela mostra carregando).
+3. Sucesso: "Marcada como favorita." / "Favorita desmarcada." e C26 (filtro Favoritas atualizado). O favorito é só da conta; não muda nada para os outros.
+4. Item já no estado pedido (por exemplo, marcado pela web) é tratado como sucesso depois da recarga **[validar a resposta do 5.10]**.
+5. Erros: `RESOURCE_GONE`, C2, C12, C13.
+6. Grava atividade: "Favorita: <nome>" / "Favorita removida: <nome>".
+7. Valem C1 a C7, C9 a C16, C26, C28. Testável na JVM: estrela inerte com o modo desligado; alterna em qualquer nível; erro volta ao estado anterior.
+
+### F5-08 · Criar e editar TOTP
+Como admin, quero cadastrar o TOTP de um serviço digitando, colando o link ou lendo o QR, para gerar o código no app sem outro autenticador.
+1. A seção TOTP (tipos Senha + TOTP e Só TOTP) tem três caminhos: **"Ler QR"**, **"Colar link"** e digitar o **Segredo** (C24, base32). "Avançado" (recolhido): Algoritmo (SHA1 padrão, SHA256, SHA512), Dígitos (6 padrão, 7, 8), Período (30 s padrão) **[validar o limite de período no esquema]**.
+2. **Link `otpauth://totp/...`** (colado no botão ou no campo Segredo): preenche segredo, algoritmo, dígitos e período; se Nome estiver vazio, sugere o `issuer` (ou o rótulo); se Usuário estiver vazio, sugere a conta do rótulo. O texto do link é descartado depois de lido e nunca reaparece. `otpauth://hotp`: "Códigos por contador (HOTP) não são suportados." Link inválido: "Link TOTP inválido." (sem repetir o link).
+3. **Validação:** segredo base32 (A-Z e 2-7, sem diferenciar maiúsculas; espaços e `=` ignorados) não vazio: "Segredo inválido: use só letras A-Z e números 2-7."; com menos de 16 caracteres, aviso que não impede salvar: "Segredo curto. Confira se copiou inteiro."
+4. **Prévia:** com o segredo válido, o código atual e a contagem aparecem (`totpPreview` no núcleo, sem rede), com "Confira se o código bate com o do serviço antes de salvar." A prévia não é copiável.
+5. **Ler QR** (decisão 8 da Fase 4): a permissão de câmera é pedida **só ao tocar**. Permitida: câmera em tela cheia com moldura; aceita só QR com `otpauth://totp`; outro conteúdo: "Este QR não é de um código TOTP." (sem mostrar o conteúdo); leu: fecha a câmera e preenche como no item 2. Negada: "Sem acesso à câmera. Cole o link ou digite o segredo."; negada de vez: botão "Abrir configurações do app" **[validar com o seguranca se usa a tolerância curta do `AutoLock.expectExternal`, como no seletor do CSV]**. Aparelho sem câmera: botão oculto. Quadros só na memória, nenhum gravado, sem rede (T1); a câmera fecha no bloqueio e em segundo plano. **[validar no aparelho se o diálogo de permissão do sistema dispara o bloqueio]**.
+6. **Editar o TOTP de um item:** o segredo atual **nunca** é mostrado (continua só no núcleo, F4-03); a seção mostra "TOTP configurado · SHA1 · 6 dígitos · 30 s" com "Substituir" (campos vazios, mesmos três caminhos) e, em Senha + TOTP, "Remover TOTP" (confirmação "Remover o TOTP de <nome>?"; o item vira Senha). Item Senha ganha "Adicionar TOTP" (vira Senha + TOTP). Os dois mudam o tipo do item **[validar no Docker; se o 5.10 não aceitar, "Remover TOTP" e "Adicionar TOTP" ficam ocultos]**. Só TOTP não tem "Remover" (o caminho é excluir o item).
+7. Depois de salvar: Detalhe e Códigos mostram o código novo (C26).
+8. O app nunca copia nem mostra o segredo depois de salvo; nada do segredo, do link ou do código vai para atividade (o detalhe diz só "TOTP"), log, estado salvo ou registro de chamadas.
+9. Valem C1 a C7, C9 a C16, C24 a C28. Testável na JVM: link com e sem parâmetros (padrões 30/6/SHA1), maiúsculas e espaços, `hotp`, link inválido, sugestão de nome e usuário só com campo vazio, segredo inválido e curto, prévia com relógio falso, permissão só ao tocar (simulada), QR que não é TOTP, substituir e remover. Só no aparelho: câmera real, diálogo de permissão, código igual ao da extensão.
+
+### F5-13 · Conflito de edição
+Como admin, quero ser avisado quando outra pessoa alterou o item enquanto eu editava, para não apagar a alteração dela sem saber.
+1. A base é o `modified` do item no momento em que o formulário de editar abriu (F5-11 item 6). Nem o servidor nem a biblioteca detectam conflito; quem confere é o núcleo.
+2. Ao salvar, `CONFLICT`: diálogo "Este item foi alterado por outra pessoa. Recarregue e tente de novo." (suas alterações não foram salvas) com "Recarregar" (descarta o que foi digitado e abre o formulário com a versão atual) e "Cancelar" (fica no formulário, sem salvar; "Salvar" continua dando conflito até recarregar). Sem "Salvar mesmo assim" (decisão 6).
+3. Item excluído enquanto editava: `RESOURCE_GONE` "Este item foi excluído enquanto você editava." e volta à lista.
+4. Compartilhar usa a simulação feita na hora (F5-05 item 4); recusa do servidor na gravação segue F5-05 item 7.
+5. Sobra uma janela de segundos entre conferir e gravar; é aceita **[validar no Docker se `modified` muda quando só o segredo é trocado]**.
+6. Grava atividade como "Falha" com o código `CONFLICT` (chegou ao núcleo, C15).
+7. Valem C1 a C7, C9 a C16, C28. Testável na JVM com gateway falso: conflito mantém o formulário; "Recarregar" troca os valores; "Cancelar" mantém; atividade "Falha".
+
+### F5-14 · Senha expirada ao editar
+Como admin, quero que trocar uma senha vencida tire o aviso de expirada, para o filtro "Expiradas" mostrar só o que falta trocar.
+1. **[validar no Docker 5.10 CE: como `expired` é tratado no `PUT` e se o servidor marca o item como expirado sozinho quando alguém perde o acesso]**.
+2. Editar item expirado: faixa no topo do formulário "Esta senha expirou em dd/MM/aaaa. Troque a senha para tirar o aviso." com "Gerar nova senha" (abre F5-04).
+3. Trocar a senha limpa a expiração (o núcleo envia `expired` vazio se o servidor não limpar sozinho; se o servidor aplicar uma data nova por política, vale a dele). Mudar só outros campos não mexe na expiração.
+4. Depois de salvar: o selo "Expirada" some do Detalhe e da lista, e o filtro "Expiradas" é recontado (C26).
+5. Remover acesso de alguém (F5-05) pode fazer o servidor marcar o item como expirado: o app mostra o que vier na recarga.
+6. O app não define data de expiração (fora da fase). Servidor sem expiração: nada aparece e não é erro.
+7. Valem C1, C7, C9, C10, C26. Testável na JVM (relógio e gateway falsos): faixa só em expirado; troca de senha pede limpeza; edição sem troca não pede; selo some depois da recarga.
+
+### F5-15 · Atividade das ações de senha
+Como admin, quero que as ações em senhas apareçam na aba Atividade, para prestar contas do que fiz pelo celular, sem expor nenhum segredo.
+1. Ações novas no `ActivityLog` (nomes pelo orquestrador): criar, editar, excluir, compartilhar, mover, favoritar e desfavoritar item. Mesmo armazenamento, retenção e limite de F3-05.
+2. **Alvo:** id e nome do item (metadado, não segredo); e-mail vazio. **Detalhe:** criar: tipo e pasta; editar: nomes dos campos mudados; compartilhar: pessoas e grupos com níveis; mover: origem → destino; demais: vazio.
+3. Textos na aba: "Senha criada: PG teste 1", "Senha alterada: PG teste 1", "Senha excluída: PG teste 1", "Compartilhamento alterado: PG teste 1", "Movida para Infra: PG teste 1", "Favorita: PG teste 1", "Favorita removida: PG teste 1"; mesma segunda linha e selos de F3-05 item 8.
+4. **Nunca entra:** senha, notas, segredo TOTP, link `otpauth://`, código TOTP, campos extras, URLs do item, chave de metadados ou impressão digital dela, corpo de requisição ou resposta, texto livre do servidor.
+5. **CSV:** mesmas regras de F3-05 (BOM, `;`, escape, fórmula). As colunas `usuario_nome`/`usuario_email` passam a valer para qualquer alvo (proposta: renomear para `alvo`/`alvo_email`, T3). O aviso antes do seletor passa a "O arquivo terá nomes e e-mails de usuários e nomes de itens do cofre e ficará fora da proteção do app..."
+6. Uma entrada por ação que chegou ao núcleo, com o resultado (C15, C28); cancelar na confirmação, validação local, simulação de compartilhamento e confirmação da chave de metadados não gravam.
+7. Valem C6, C7, C9, C10, C15, C16, C28. Testável na JVM: texto de cada ação; detalhe só com nomes de campos; nenhum segredo fictício nas entradas nem no CSV; `NO_RESPONSE` só quando chegou ao núcleo.
+
+### F5-16 · Ponta a ponta no Passbolt local (Docker)
+Como desenvolvedor, quero testar todas as escritas de senha num Passbolt 5.10 descartável, para o aceite no servidor real ser só conferência.
+1. Amplia F4-14 (`test/e2e`, `pwsh scripts/e2e.ps1`), com as mesmas regras: só `127.0.0.1`, dados fictícios, chaves geradas na hora, nada no Git, em log ou em relatório. Nunca o servidor real.
+2. Casos, com `seed@example.com` (admin) e `usuario@example.com` (user) e o grupo `Equipe Teste`: criar os três tipos v5 e conferir por `listResources`, `getSecret` e `totpCode`; `v5-password-string` recusado; editar só metadados e com troca de senha, e o outro usuário decifra a senha nova (recifragem, inclusive pelo grupo); acrescentar e retirar TOTP (mudança de tipo); simular e compartilhar com pessoa e com grupo (membros expandidos), o outro usuário decifra; remover acesso; `NO_OWNER`; `PERMISSION_DENIED` com quem só lê (editar, excluir, mover, compartilhar); excluir com "pode editar"; compartilhar com "pode editar" recusado; mover entre pastas e para a raiz, com e sem permissão no destino, permissões inalteradas; favoritar e desfavoritar com quem só lê; excluir e 404 depois; `CONFLICT` com duas sessões; expiração antes e depois da troca de senha; chave de metadados confirmada, trocada (`METADATA_KEY_UNTRUSTED`) e indisponível; nenhuma rota além das esperadas; fila de chaves de sessão vazia.
+3. As respostas dos **[validar]** desta fase vão para o CONTRATO (orquestrador), como na seção 8.6.
+4. Opcional antes do aceite real: o app no aparelho contra o Docker por `adb reverse tcp:9480 tcp:9480` (`test/e2e/README.md`).
+
+### F5-09 · Testes da Fase 5
+Como desenvolvedor, quero testes dos critérios, para aceitar a fase sem regressão e sem vazar segredo.
+1. Go: os testes de F5-11 e F5-17 e o ponta a ponta de F5-16.
+2. JVM com gateway, cofre, `AutoLock`, `ActivityLog`, área de transferência e relógio falsos: os itens "testável na JVM" de F5-01 a F5-08 e F5-12 a F5-17, e C23 a C28 (inclusive: com o modo desligado nenhuma escrita é chamada; nenhum segredo digitado em estado salvo, atividade ou `toString`).
+3. Os testes das Fases 1 a 4 continuam passando.
+4. Roteiro no aparelho alinhado ao "Aceite da fase", só com itens "PG teste" criados pelo app (P10).
+5. Nenhum teste usa chave, passphrase, senha ou servidor real.
+
+### F5-10 · Revisão de segurança da Fase 5
+1. Revisão em `docs/security/`: confirmação e guarda da impressão digital da chave de metadados e recusa de chave trocada (F5-17, B3 da Fase 4); recifragem no compartilhar e no editar; simulação e gravação atômica; travas de permissão e de dono; campo secreto e teclado (C24); vida do segredo digitado na memória e estado salvo; gerador (`SecureRandom`, viés); link `otpauth://`, câmera e QR (permissão só ao tocar, sem rede, nenhum quadro gravado, biblioteca de T1); atividade e CSV sem segredo; registro de chamadas com as rotas novas; chaves de sessão (T2); correções de B2 e B3 da Fase 3 (C28).
+2. Achado grave bloqueia a entrega.
+
+### Fora da Fase 5 (destino)
+- Aplicar as permissões da pasta ao mover ou criar (decisão 8); criar, renomear, compartilhar ou excluir pastas: sem fase.
+- Criar ou editar notas avulsas (`v5-note`, que o 5.10 permite criar), campos extras e PIN; definir data de expiração; duplicar item; histórico de revisões (`secretRevisions`, beta): sem fase.
+- Gerador de frase-senha e política de senhas do servidor (`passwordPolicies`): Fase 8 (Políticas).
+- Ler QR de imagem da galeria; menu "⋮" de ações na lista de senhas; ações em lote em senhas: sem fase.
+- Preenchimento automático: Fase 9.
 
 ## Fase 6 · Exclusão e grupos (só dados de teste)
 | # | História | Agente | Status |
@@ -950,5 +1246,6 @@ Ver `docs/security/REVISAO-FASE1.md`.
 - [ ] Se o servidor exige MFA para admin.
 - [ ] Fase 4, rotas e campos a conferir no Passbolt 5.10 (código da go-passbolt v0.8.5 e Docker local): `GET /resources.json` com `contain`/`filter` para favoritos, dono, compartilhado com grupo e expiração; `GET /folders.json` (nome de pasta cifrado no 5?); `GET /secrets/resource/{id}.json`; permissões do recurso; tipos de recurso (`/resource-types.json`); chaves de metadados do 5 (`api/metadata*.go`); campos extras; campo de expiração.
 - [ ] Fase 4: imagem Docker do Passbolt CE 5.10.x para o ponta a ponta.
+- [ ] Fase 5, a conferir no Docker 5.10 (F5-16) e na go-passbolt v0.8.5: `PUT /resources/{id}.json` sem `secrets` em v5; troca de tipo ao acrescentar/retirar TOTP; `modified` muda quando só o segredo é trocado; tratamento de `expired` no PUT e expiração automática ao remover acesso; compartilhar com suspenso; resposta de favoritar item já favorito; `contain[permission]` em `/folders.json` e nível exigido para criar em pasta; limites dos esquemas (tamanhos, período TOTP, senha vazia); rotas exatas de share/move/favorites; restauração de item excluído; causa de `METADATA_KEY_UNAVAILABLE`; onde a web mostra a impressão digital da chave de metadados. No servidor real: `/metadata/types/settings.json` (criação v5) e `allow_usage_of_personal_keys`.
 - [x] Servidor real usa UTC (`server_timezone`, 27/12/2026): o formato de `disabled` do núcleo vale.
 - [ ] Nome PassGestor livre (Play Store, GitHub, INPI).

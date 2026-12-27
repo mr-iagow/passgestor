@@ -20,20 +20,33 @@ internal object ActivityRules {
     const val MAX_ID_CHARS = 128
     const val MAX_DETAIL_CHARS = 1024
     private const val MAX_ERROR_CODE_CHARS = 64
+    private const val OTPAUTH = "otpauth:"
 
     /**
      * Corta cada campo no limite, troca caracteres de controle por espaço (o detalhe mantém
      * quebras de linha) e aceita no código de erro só `[A-Z0-9_]` (nome de `ErrorKind`); fora
      * disso vira "". Nunca lança.
      */
-    fun sanitize(e: ActivityEntry): ActivityEntry = e.copy(
-        actorName = clean(e.actorName, MAX_NAME_CHARS),
-        actorEmail = clean(e.actorEmail, MAX_EMAIL_CHARS),
-        targetId = clean(e.targetId, MAX_ID_CHARS),
-        targetName = clean(e.targetName, MAX_NAME_CHARS),
-        targetEmail = clean(e.targetEmail, MAX_EMAIL_CHARS),
-        detail = clean(e.detail, MAX_DETAIL_CHARS, keepNewlines = true),
-        errorCode = sanitizeErrorCode(e.errorCode),
+    fun sanitize(e: ActivityEntry): ActivityEntry {
+        // Item e pasta não têm e-mail de alvo.
+        val item = e.action.target != ActivityTarget.USER
+        return e.copy(
+            actorName = clean(e.actorName, MAX_NAME_CHARS),
+            actorEmail = clean(e.actorEmail, MAX_EMAIL_CHARS),
+            targetId = clean(e.targetId, MAX_ID_CHARS),
+            targetName = clean(e.targetName, MAX_NAME_CHARS),
+            // F5-15 item 2: alvo item tem e-mail vazio; excluir e (des)favoritar não têm detalhe.
+            targetEmail = if (item) "" else clean(e.targetEmail, MAX_EMAIL_CHARS),
+            detail = if (e.action in NO_DETAIL) "" else clean(e.detail, MAX_DETAIL_CHARS, keepNewlines = true),
+            errorCode = sanitizeErrorCode(e.errorCode),
+        )
+    }
+
+    /** Ações de item sem detalhe (F5-15 item 2: "demais: vazio"). */
+    private val NO_DETAIL = setOf(
+        ActivityAction.RESOURCE_DELETE,
+        ActivityAction.RESOURCE_FAVORITE,
+        ActivityAction.RESOURCE_UNFAVORITE,
     )
 
     fun sanitizeErrorCode(code: String): String =
@@ -42,6 +55,9 @@ internal object ActivityRules {
         } ?: ""
 
     private fun clean(text: String, max: Int, keepNewlines: Boolean = false): String {
+        // Defesa extra (F5-15 item 4): um link otpauth:// colado por engano num nome ou detalhe
+        // carregaria o segredo TOTP; o campo inteiro é descartado.
+        if (text.contains(OTPAUTH, ignoreCase = true)) return ""
         var cut = if (text.length > max) text.substring(0, max) else text
         // Não deixar surrogate alto solto no fim do corte.
         if (cut.isNotEmpty() && cut.last().isHighSurrogate()) cut = cut.dropLast(1)
@@ -146,9 +162,24 @@ internal object ActivityRules {
     private const val K_ERROR_CODE = "errorCode"
 }
 
-/** CSV da atividade (BACKLOG F3-05 itens 16 e 17). */
+/**
+ * CSV da atividade (BACKLOG F3-05 itens 16 e 17; F5-15 item 5, T3).
+ *
+ * Colunas (T3, Fase 5): `data_hora;administrador;acao;tipo_alvo;alvo;alvo_email;detalhe;resultado`.
+ * `usuario_nome`/`usuario_email` da Fase 3 viraram `alvo`/`alvo_email` (valem para usuário e item);
+ * `tipo_alvo` é `usuario` ou `item` (fixo, sem acento, para filtrar na planilha). Entradas gravadas
+ * na Fase 3 continuam exportando (o formato gravado não mudou; o tipo sai da ação).
+ */
 object ActivityCsv {
-    const val HEADER = "data_hora;administrador;acao;usuario_nome;usuario_email;detalhe;resultado"
+    const val HEADER = "data_hora;administrador;acao;tipo_alvo;alvo;alvo_email;detalhe;resultado"
+
+    /** Valor da coluna `tipo_alvo`. */
+    fun targetType(action: ActivityAction): String = when (action.target) {
+        ActivityTarget.USER -> "usuario"
+        ActivityTarget.ITEM -> "item"
+        ActivityTarget.FOLDER -> "pasta"
+    }
+
     private const val SEPARATOR = ';'
     private const val NEWLINE = "\r\n"
     private val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
@@ -164,7 +195,7 @@ object ActivityCsv {
 
     /**
      * UTF-8 com BOM, separador ";", cabeçalho
-     * `data_hora;administrador;acao;usuario_nome;usuario_email;detalhe;resultado`,
+     * `data_hora;administrador;acao;tipo_alvo;alvo;alvo_email;detalhe;resultado`,
      * data e hora em [zone] com o fuso (`2026-12-27 10:00:00 -03:00`), escape de `;`/aspas/quebras
      * e `'` na frente de célula que começa com `=`, `+`, `-`, `@`, tab ou CR.
      * Os textos de ação e resultado vêm da UI (pt-BR, iguais aos da tela).
@@ -183,6 +214,7 @@ object ActivityCsv {
                 DATE_TIME.format(e.at.atZone(zone)),
                 administrator(e.actorName, e.actorEmail),
                 actionText(e),
+                targetType(e.action),
                 e.targetName,
                 e.targetEmail,
                 e.detail,

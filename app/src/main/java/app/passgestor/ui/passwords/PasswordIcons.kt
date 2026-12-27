@@ -57,6 +57,11 @@ internal object PasswordIcons {
         stroke("Unknown", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7 M12 17v.01")
     }
 
+    /** Estrela vazada: "Marcar como favorita" (F5-07). */
+    val StarOutline: ImageVector by lazy {
+        stroke("StarOutline", "M12 3.5l2.6 5.3l5.9.9l-4.3 4.1l1 5.8L12 16.9l-5.2 2.7l1-5.8l-4.3-4.1l5.9-.9z")
+    }
+
     private fun stroke(name: String, path: String): ImageVector =
         ImageVector.Builder(
             name = "PassGestor.Passwords.$name",

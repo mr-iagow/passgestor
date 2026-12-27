@@ -236,6 +236,50 @@ class GoPassboltGateway(
     override suspend fun serverInfo(): ServerInfo =
         call { parseServerInfo(current().serverInfo()) }
 
+    // ---- Fase 5 (escrita de senhas; contrato 10 e 11) ----
+
+    override suspend fun createResource(input: ResourceInput): Resource =
+        call { parseResource(current().createResource(input.toJson())) }
+
+    override suspend fun updateResource(id: String, expectedModified: String, input: ResourceInput): Resource =
+        call { parseResource(current().updateResource(id, expectedModified, input.toJson())) }
+
+    override suspend fun deleteResource(id: String) {
+        call { current().deleteResource(id) }
+    }
+
+    override suspend fun moveResource(id: String, folderParentId: String) {
+        call { current().moveResource(id, folderParentId) }
+    }
+
+    override suspend fun createFolder(name: String, folderParentId: String): Folder =
+        call { parseFolder(current().createFolder(name, folderParentId)) }
+
+    override suspend fun renameFolder(id: String, name: String): Folder =
+        call { parseFolder(current().renameFolder(id, name)) }
+
+    override suspend fun setFavorite(id: String, on: Boolean): Resource =
+        call { parseResource(current().setFavorite(id, on)) }
+
+    override suspend fun simulateShare(id: String, changes: List<ShareChange>): ShareSimulation =
+        call { parseShareSimulation(current().simulateShare(id, shareChangesJson(changes))) }
+
+    override suspend fun shareResource(id: String, changes: List<ShareChange>): List<Permission> =
+        call { parsePermissions(current().shareResource(id, shareChangesJson(changes))) }
+
+    override suspend fun metadataKeyInfo(): MetadataKeyInfo =
+        call { parseMetadataKeyInfo(current().metadataKeyInfo()) }
+
+    override suspend fun trustMetadataKey(fingerprint: String) {
+        call { current().trustMetadataKey(fingerprint) }
+    }
+
+    override suspend fun totpInfo(id: String): TotpInfo =
+        call { parseTotpInfo(current().totpInfo(id)) }
+
+    override suspend fun totpPreview(totp: TotpInput): TotpCode =
+        call { parseTotpPreview(current().totpPreview(totp.toJson().toString())) }
+
     /**
      * Descarta tudo na hora, sem bloquear (é chamado da thread principal). A sessão
      * antiga é fechada depois, sob o [Mutex], para não correr junto com uma chamada

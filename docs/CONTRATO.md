@@ -546,3 +546,235 @@ Somente leitura de senhas. Nada aqui chama rota de escrita; tudo funciona com `s
 - Painel: ação rápida "Senhas" (decisão 6). Ajustes > Sobre: "Servidor: Passbolt CE 5.10.0" de `repo.serverInfo` (`ensureServerInfo()` ao abrir Sobre; erro mostra "Versão indisponível").
 - `MainShell` cria `PasswordsDeps(deps.gateway, deps.clipboard, repo)` uma vez e passa a A.
 - Bloqueio e logoff: o store do MainShell some (repositório, ViewModels de Detalhe e Códigos); B chama também `RevealedSecrets.clearAll()` no `onDispose` do MainShell.
+
+## 10. Fase 5: núcleo Go (escrita de senhas) — orquestrador, 27/12/2026
+Base: `docs/LEVANTAMENTO-FASE5.md` e BACKLOG Fase 5 (F5-11, F5-13, F5-14, F5-17; decisões 1 a 11 aprovadas). Arquivo próprio `core/phase5.go` (+ testes). Todas as escritas usam `begin(true)` (somente leitura → `READ_ONLY`), `defer dropPendingKeys()`, `recover` para os pânicos da biblioteca (→ `METADATA_KEY_UNAVAILABLE` ou `INVALID_INPUT`), texto de erro fixo (nunca valor de campo nem texto do `jsonschema`) e tiram a entrada do `vault` TOTP do item ao terminar (sucesso ou falha depois de enviar).
+
+**Ordem das verificações:** `NO_SESSION` → `READ_ONLY` → validação local (`INVALID_INPUT`, `TOTP_INVALID`) → `GET` do item (404 → `RESOURCE_GONE`) → nível de permissão (`PERMISSION_DENIED`) → `CONFLICT` → chave de metadados (`METADATA_KEY_UNTRUSTED`/`_UNAVAILABLE`) → escrita.
+
+### 10.1 Leitura (acréscimos, sem quebrar a Fase 4)
+- `Resource` ganha `"permission":"owner|update|read"` (nível da conta no item) e `"favoriteId":"uuid"` (vazio se não é favorito).
+- `Folder` ganha `"permission":"owner|update|read"` (`contain[permission]` em `GET /folders.json`: validado no Docker, 10.8).
+- `totpInfo(id)` → `{"algorithm":"SHA1","digits":6,"period":30}`: parâmetros não secretos do TOTP do item (para "TOTP configurado · SHA1 · 6 dígitos · 30 s"). Nunca o segredo.
+- `totpPreview(json)` → JSON `TotpCode` (sem `id`): calcula o código de um TOTP digitado, sem rede e sem guardar. Entrada `{"secretKey":"...","algorithm":"SHA1","digits":6,"period":30}`. Inválido → `TOTP_INVALID`.
+
+### 10.2 Entrada de criar e editar (`ResourceInput`)
+```json
+{"kind":"password|password_totp|totp","folderParentId":"","name":"","username":"","uris":[],
+ "password":"","note":"","totp":{"secretKey":"BASE32","algorithm":"SHA1","digits":6,"period":30}}
+```
+- `kind` escolhe o tipo do servidor: com criação v5 permitida, `v5-default`, `v5-default-with-totp`, `v5-totp-standalone`; senão `password-and-description`, `password-description-totp`, `totp`. Nunca `v5-password-string`. Outros tipos: só leitura (decisão 9).
+- `note` vai **dentro do segredo** (decisão 5). Descrição antiga dos metadados é preservada.
+- `totp`: normalizado (maiúsculas, sem espaços e sem `=`) e validado com `core/totp.go` antes de cifrar.
+- `String()` mascarado em todos os tipos que carregam segredo.
+
+### 10.3 Chamadas novas
+| Chamada | Retorno | Regras |
+|---|---|---|
+| `createResource(json)` | JSON `Resource` | Pasta de destino exige "pode editar" nela (exceto raiz e pasta pessoal). |
+| `updateResource(id, expectedModified, json)` | JSON `Resource` | Campos ausentes no JSON = mantêm; `""` = limpa (`name` obrigatório). `totp` ausente = mantém; `"totp":null` = remove (muda o tipo); `totp` presente = substitui (pode mudar o tipo; validado no Docker, 10.8). Segredo só é enviado se `password`, `note` ou `totp` vierem (o 5.10 aceita PUT sem `secrets`, 10.8); quando enviado, é recifrado para **todos** com acesso (inclusive por grupo). Trocar `password` limpa `expired` (decisão 10). Campos desconhecidos de metadados e segredo voltam como vieram. `expectedModified` ≠ `modified` atual → `CONFLICT`, sem gravar. |
+| `deleteResource(id)` | — | Dono ou "pode editar" (decisão 1). |
+| `moveResource(id, folderParentId)` | — | `""` = raiz (o núcleo manda `null`; não usar `api.MoveResource`). Não mexe em permissões (decisão 8). 400 `has_folder_access`/`has_access` → `PERMISSION_DENIED`. |
+| `setFavorite(id, on)` | JSON `Resource` | Qualquer acesso. Idempotente (já favorito + `on` = ok). |
+| `simulateShare(id, changesJson)` | JSON `ShareSimulation` | Só dono. Não grava. |
+| `shareResource(id, changesJson)` | JSON `[Permission]` | Só dono. Simula de novo, recifra para cada usuário que ganha acesso, `PUT /share` atômico. |
+| `metadataKeyInfo()` | JSON `{"fingerprint":"40 HEX MAIÚSCULAS","trusted":bool}` | `trusted` = igual à impressão entregue por `trustMetadataKey`. Sem chave → `METADATA_KEY_UNAVAILABLE`. Só leitura. |
+| `trustMetadataKey(fingerprint)` | — | O app chama logo depois do login com a impressão guardada no cofre (F5-17), ou depois de o usuário confiar. Não vai à rede. `""` = nenhuma confiada (escrita que cifra metadados → `METADATA_KEY_UNTRUSTED` com a impressão atual no texto). |
+
+`changesJson` = `[{"kind":"user|group","id":"uuid","level":"owner|update|read|none"}]` (`none` = remover). Resultado sem dono → `NO_OWNER`. Mudança na própria permissão da conta (direta) → `SELF_ACTION` (decisão 7; a interface também esconde).
+
+`ShareSimulation` = `{"added":[{"id","name","email","missingMetadataKey":bool}],"removed":[{"id","name","email"}]}` (usuários, membros de grupo já expandidos pelo servidor).
+
+### 10.4 Chave de metadados (F5-17, decisão 11)
+- Sem callback na biblioteca. Antes de toda escrita que cifra metadados, o núcleo compara a impressão da chave compartilhada atual (a que a biblioteca usaria) com a confiada; chama `SetTrustedMetadatakeyFingerprint` em minúsculas.
+- Diferente ou nenhuma confiada → `METADATA_KEY_UNTRUSTED` (texto com a impressão atual em blocos de 4, para o app mostrar). Nada gravado, nenhuma chamada de escrita.
+- Lista vazia, sem cópia para a conta, `UserID` nulo, chave expirada/excluída → `METADATA_KEY_UNAVAILABLE`.
+- A cópia assinada pelo servidor (`zero_knowledge_key_share=false`) é aceita **se** a impressão for a confiada pelo usuário (essa é a conferência humana que substitui a assinatura). Validado no Docker com um segundo admin (10.8).
+- A chave privada de metadados decifrada é usada e descartada por operação; nada de cache além do que a biblioteca exige.
+
+### 10.5 Erros novos
+| Código | Quando |
+|---|---|
+| `CONFLICT` | `modified` mudou desde que o formulário abriu |
+| `PERMISSION_DENIED` | nível insuficiente, 403, ou 400 de acesso à pasta |
+| `NO_OWNER` | o resultado deixaria o item sem dono (inclusive 400 `at_least_one_owner`) |
+| `METADATA_KEY_UNTRUSTED` | chave de metadados diferente da confiada ou nenhuma confiada |
+| `METADATA_KEY_UNAVAILABLE` | a conta não tem a chave de metadados ou ela não serve |
+
+Outros 400 do servidor → `INVALID_INPUT` com texto fixo por campo (nome do campo, nunca valor). 401 → `NO_SESSION`. Sem resposta depois de enviar → `UNREACHABLE` (a tela diz "pode ou não ter sido feita").
+
+### 10.6 Registro de chamadas
+`maskPath` cobre `PUT/DELETE /resources/{id}.json`, `/share/resource/{id}.json`, `/share/simulate/resource/{id}.json`, `/move/resource/{id}.json`, `/favorites/resource/{id}.json`, `/favorites/{id}.json`, `/metadata/keys*` e `/metadata/session-keys*`. Nunca corpo nem query.
+
+### 10.7 Testes
+`httptest`: cada chamada com sucesso e cada erro da 10.5; `READ_ONLY`; 403; 404; timeout; v5 e v4; nunca `v5-password-string`; campos desconhecidos preservados; recifragem para membro de grupo; fila de chaves de sessão vazia; nenhum segredo fictício em JSON de saída, erro, `String()` ou registro. Ponta a ponta no Docker (F5-16), arquivo novo `core/fase5_e2e_test.go`, incluindo os [validar] desta seção.
+
+### 10.8 O que o dev-core validou/mudou (27/12/2026)
+Arquivos: `core/phase5.go` (novo), `core/phase5_test.go` (novo, `httptest`), `core/fase5_e2e_test.go` (novo, Docker). Em `core/phase4.go`: `permission`/`favoriteId` no `Resource`, `permission` no `Folder` (`GET /folders.json?contain[permission]=true`) e `permissionsView` (corpo de `resourcePermissions`, reaproveitado por `shareResource`). Em `core/core.go`: os 5 códigos da 10.5 e o campo `trustedMetaFP`, limpo em `close()` e `logout()`. `core/go.mod`: `santhosh-tekuri/jsonschema/v6` passou de indireta a direta (mesma versão). `core/phase4_test.go` e `core/fase4_nucleo_e2e_test.go`: só a expectativa do `Resource` e a lista de chaves permitidas, com os campos novos. `core/calllog.go` não mudou: `maskPath` já troca qualquer UUID por `{id}`, e o teste cobre as rotas novas.
+
+**Gomobile** (todas `throws Exception`): `createResource(String): String`, `updateResource(String, String, String): String`, `deleteResource(String)`, `moveResource(String, String)`, `setFavorite(String, boolean): String`, `simulateShare(String, String): String`, `shareResource(String, String): String`, `metadataKeyInfo(): String`, `trustMetadataKey(String)`, `totpInfo(String): String`, `totpPreview(String): String`. Os métodos que já existiam não mudaram.
+
+**Mudanças e detalhes em relação à 10.1 a 10.7 (o orquestrador decide se ficam):**
+- **Sem os helpers de escrita da biblioteca.** Os corpos de `POST`/`PUT` são montados no núcleo. Motivos: `helper.CreateResourceGeneric`/`UpdateResourceGeneric` validam no modo estrito (recusariam os campos desconhecidos que a 10.3 manda preservar), não trocam o tipo, ignoram `""` na v4 (`omitempty`) e escolhem a chave de metadados sem filtrar expirada/excluída nem respeitar a impressão confiada. O documento final é validado contra o esquema embutido do tipo no modo tolerante. Falha → `INVALID_INPUT` com texto fixo. `recover` → `INVALID_INPUT` (o núcleo não chama `GetMetadataKey`, então o pânico da lista vazia não acontece).
+- **`updateResource` ignora `kind` e `folderParentId`.** O tipo resulta de `totp`: Senha + objeto → Senha + TOTP; Senha + TOTP + `null` → Senha; Só TOTP + `null` → `INVALID_INPUT`; Senha + `null` → nada a remover. Mover é só por `moveResource`. `expectedModified` vazio → `INVALID_INPUT`.
+- **Só TOTP** (`v5-totp-standalone`/`totp`): o segredo desses tipos não tem campo de notas, e decisão 5 proíbe notas nos metadados. Por isso `note` não vazio → `INVALID_INPUT`, e o mesmo para `username` e `password` não vazios. A descrição que já estiver nos metadados é preservada. **Pedido à interface:** esconder Usuário e Notas no tipo Só TOTP.
+- **Validação local** (mensagem só com o nome do campo):
+  - senha vazia é recusada ao criar e ao editar ("informe a senha"; o esquema aceitaria `""`);
+  - limites: nome e usuário 255, URL 1024, até 32 URLs (v4: só 1), senha 4096, notas 50000 (v5) ou 10000 (v4), segredo TOTP 1024;
+  - texto do erro: "nome: muito longo (máx. 255 caracteres)";
+  - `note:""` tira `description` do segredo;
+  - TOTP: `digits` 0 vale 6 e `period` 0 vale 30. Algoritmo, dígitos e período passam pelo `core/totp.go`. Gravado como `{"algorithm":"SHA1|SHA256|SHA512","secret_key":"BASE32 sem = e sem espaços","digits":n,"period":n}`.
+- **Toda edição v5 recifra os metadados** com a chave ativa confiada, mesmo quando só a senha muda. Assim o item sai sempre na chave vigente, e o servidor recusa chave expirada (`isMetadataKeyNotExpired`). Consequência: **toda edição v5 exige a chave confiada**. Exceção: item pessoal (`user_key`) com `allow_usage_of_personal_keys` ligado, que é recifrado com a chave da própria conta, sem conferência.
+- **Criar usa sempre a chave compartilhada**, nunca a pessoal. Repete a regra de expiração da biblioteca: data por política só com o plugin `passwordExpiryPolicies`, que o CE não tem.
+- **Escolha da chave de metadados** (o núcleo não usa `GetMetadataKey`):
+  - candidatas: as chaves com `expired` e `deleted` nulos; se houver mais de uma, vale a de `created` mais recente;
+  - a cópia usada é a da conta (`user_id` = conta), decifrada com a chave da conta;
+  - a cópia tem de ter `object_type` = `PASSBOLT_METADATA_PRIVATE_KEY`;
+  - a chave pública anunciada tem de ser a mesma da privada decifrada;
+  - a chave não pode estar expirada nem revogada.
+  
+  Qualquer falha → `METADATA_KEY_UNAVAILABLE`. A impressão é a da chave que de fato cifra.
+- **Formato da impressão:** aceita 40 ou 64 hex (chaves OpenPGP v6). `trustMetadataKey` aceita espaços e minúsculas; outro formato → `INVALID_INPUT`. Não vai à rede e funciona antes do login. Com a sessão fechada → `NO_SESSION`.
+- **Texto do `METADATA_KEY_UNTRUSTED`:**
+  - sem impressão confiada: "nenhuma chave de metadados confirmada; impressão atual: XXXX XXXX …";
+  - com outra impressão: "a chave de metadados do servidor mudou desde que você a confirmou; impressão atual: XXXX XXXX …".
+- **Expiração:** trocar a senha manda `expired: null`. Se a política tiver `automatic_update`, manda a data nova. Mandar a mesma senha não conta como troca.
+- **Conflito:** compara `modified`, que tem resolução de segundos. Duas edições no mesmo segundo não são detectadas (cabe na janela aceita em F5-13 item 5).
+- **Tipos fora da decisão 9** em `updateResource` → `INVALID_INPUT` "edite este tipo de item no Passbolt pelo computador".
+- **Pastas, ao mover e ao criar:**
+  - destino inexistente, sem acesso ou só leitura → `PERMISSION_DENIED`;
+  - origem só leitura → `PERMISSION_DENIED`;
+  - item já na pasta pedida → sucesso sem chamada.
+  
+  Obs.: o servidor é mais permissivo que P7 (deixa tirar item da raiz ou de pasta pessoal sem "pode editar" no item). O núcleo segue P7.
+- **`setFavorite`:** favoritar duas vezes dá 400 sem nomes de campo no 5.10. O núcleo relê o item e devolve sucesso se ele já for favorito. Do mesmo jeito, 404 ao desfavoritar → relê.
+- **`simulateShare` exige o modo ligado** (`READ_ONLY` com ele desligado): é `POST` e só existe no fluxo de compartilhar.
+- **`changesJson`:**
+  - lista vazia, id inválido, nível desconhecido ou a mesma pessoa/grupo duas vezes → `INVALID_INPUT`;
+  - mudanças que não mudam nada são ignoradas;
+  - se nada muda, `shareResource` devolve as permissões sem gravar, e `simulateShare` devolve listas vazias.
+- **`missingMetadataKey`:** `true` quando o usuário tem algum id em `missing_metadata_key_ids`. Esse `contain` só é permitido para admin; sem ele, vem `false`.
+- **Item pessoal (`user_key`) compartilhado com alguém novo:** antes do `PUT /share`, um `PUT` passa os metadados para a chave compartilhada confiada (regra do servidor `isMetadataKeyTypeSharedOnSharedItem`).
+- **Resultado das escritas:** depois de gravar, o núcleo relê o item (`favorite`, `permission`, `permissions`). Se a releitura falhar, devolve o que o servidor respondeu à escrita, para não dizer "falhou" a uma escrita que aconteceu.
+- **Erros:**
+  - 403 → `PERMISSION_DENIED`; 404 → `RESOURCE_GONE`; 401 → `NO_SESSION`;
+  - 400/409/422: `at_least_one_owner` → `NO_OWNER`; `has_folder_access`/`has_access` → `PERMISSION_DENIED`; o resto → `INVALID_INPUT` "o servidor recusou o pedido (campo, regra, …)", só com nomes;
+  - sem resposta: erro sem código ("context deadline exceeded", "dial tcp"), que o `CoreError.kt` já classifica como `UNREACHABLE`.
+- **`totpInfo`** é leitura: funciona com somente leitura e usa e preenche a memória TOTP. **`totpPreview`** não exige sessão e devolve `{"code","digits","period","remaining"}` sem `id`. **Pedido ao orquestrador:** `parseTotpCode` recusa `id` vazio, então a prévia precisa de parser próprio no app.
+- **Rotas que o núcleo chama:**
+  - `GET /resources/{id}.json?contain[favorite]&contain[permission]&contain[permissions]`, com `[&contain[secret]]` quando o segredo muda;
+  - `GET /folders/{id}.json?contain[permission]`;
+  - `GET /users.json?filter[has-access][]={id}` (destinatários) e `?contain[missing_metadata_key_ids]` (simulação);
+  - `GET /metadata/keys.json?contain[metadata_private_keys]`;
+  - `POST /resources.json`, `PUT`/`DELETE /resources/{id}.json`, `PUT /move/resource/{id}.json`, `POST /favorites/resource/{id}.json`, `DELETE /favorites/{id}.json`;
+  - `POST /share/simulate/resource/{id}.json` (resposta `changes.added[].User.id`) e `PUT /share/resource/{id}.json`.
+
+**Correções da revisão de segurança da Fase 5 (`docs/security/REVISAO-FASE5.md`, B1, B2, B7, B8; sem mudança de assinatura gomobile, sem código novo):**
+- **B1, `shareResource` confere a simulação confirmada.** Escolha: sem mudar a assinatura. A sessão guarda na memória o resultado do último `simulateShare` que deu certo: id do item, mudanças em forma canônica (a ordem do JSON e as maiúsculas do id não contam) e os conjuntos de ids de quem ganha e de quem perde acesso. Só ids, nada secreto. `shareResource` simula de novo e só grava se a simulação final for do mesmo item, com as mesmas mudanças e **exatamente** os mesmos dois conjuntos. Senão, ou sem simulação antes → `INVALID_INPUT` "o compartilhamento mudou; revise de novo", sem gravar nada (nem a troca para a chave compartilhada). Um `simulateShare` que falha apaga o anterior. `close()` e `logout()` esquecem. A simulação não é apagada depois do compartilhar: repetir com as mesmas mudanças compara de novo com o que o usuário confirmou. Quando nada muda (`permissions` vazio), não há comparação nem gravação. **Pedido ao app:** com esse erro, voltar ao resumo e chamar `simulateShare` de novo (o fluxo atual, Revisar → Confirmar, já manda as mesmas mudanças). O resto do risco (o servidor distribui as chaves públicas; o app não fixa as chaves dos outros usuários) continua, como na extensão oficial.
+- **B2, segredo amarrado ao item e à conta.** Na edição (`contain[secret]`) e no compartilhar (`GET /secrets/resource/{id}.json`), o segredo só é usado se `resource_id` e `user_id` vierem preenchidos e iguais ao item e à conta. Senão → `DECRYPT_FAILED`, sem gravar. O 5.10 manda os dois campos (ponta a ponta passou).
+- **B7, a conta não perde o próprio acesso.** `simulateShare` e `shareResource` → `SELF_ACTION` "esta mudança tira o seu próprio acesso ao item (inclusive pelo grupo)" se a conta estiver em `removed` da simulação (por exemplo, acesso só pelo grupo removido). Rebaixar o nível pelo grupo sem perder o acesso continua permitido (não aparece em `removed`).
+- **B8, pânicos.** Cada escrita marca quando enviou um pedido que grava (a simulação não conta; a marca vale antes da resposta). Pânico depois disso → erro **sem código**, "sem resposta confirmada do servidor (unexpected EOF depois do envio): a operação pode ou não ter sido feita", que o `CoreError.kt` já classifica como `UNREACHABLE` pelo "unexpected eof" (C12). Antes do envio continua `INVALID_INPUT` "operação interrompida". `totpInfo`, `metadataKeyInfo`, `totpPreview` e `trustMetadataKey` também recuperam pânico (→ `INVALID_INPUT`). Sugestão: se o orquestrador preferir, um código próprio (ex.: `MAYBE_DONE:`) no lugar da dica de texto; exige mudar o `CoreError.kt`.
+
+**Validado no Docker (Passbolt CE 5.10.0, `TestE2EFase5`, logo depois de `TestE2EFase4Dados`/`TestE2EFase4Nucleo`)**
+- **`contain[permission]` em `GET /folders.json`:** aceito. Vem `owner` para o dono e `read` para o membro do grupo com quem a pasta foi compartilhada.
+- **`PUT /resources/{id}.json` sem `secrets` no v5:** aceito. O segredo fica intacto, o `modified` muda e não há busca de destinatários. O servidor exige sempre `resource_type_id`: sem ele, aplica o tipo padrão (`presetOrAssertResourceType`), por isso o núcleo sempre o manda.
+- **Troca de tipo num `PUT`:** `v5-default` → `v5-default-with-totp` → `v5-default` aceitos. Depois de acrescentar o TOTP, o membro do grupo gera o código certo (RFC 6238 SHA512/7/30). Depois de tirar, `totpCode` falha (memória invalidada).
+- **Recifragem para membro de grupo:** `filter[has-access]` traz os membros. Depois de trocar a senha, o usuário comum, que só tem acesso pelo grupo, lê a senha nova. O `modified` muda quando só o segredo é trocado.
+- **`expired: null`:** limpa a expiração (item expirado da semente). Editar sem trocar a senha mantém a expiração.
+- **Mover para a raiz:** `{"folder_parent_id": null}` funciona. O `api.MoveResource` (que manda `{}`) recebe 400 `folder_parent_id`. Mover não muda as permissões. Pasta só de leitura: o núcleo recusa antes; o servidor também recusaria, com 400 `folder_parent_id.has_folder_access`, que vira `PERMISSION_DENIED`.
+- **Último dono:** o servidor responde 400 `permissions.at_least_one_owner`, que vira `NO_OWNER`.
+- **Leitura só:** `PUT` e `DELETE` crus dão **403** (`PERMISSION_DENIED`); o núcleo recusa antes. Favoritar com leitura funciona.
+- **Segundo admin com a cópia vinda do servidor** (`zero_knowledge_key_share=false`, admin convidado e ativado depois da chave existir):
+  - `GetMetadataKey` da biblioteca recusa a cópia, assinada pelo servidor. O mesmo vale para o usuário comum. Isso confirma o risco B3;
+  - pelo núcleo, `metadataKeyInfo` mostra a mesma impressão do servidor; sem confiar, a criação dá `METADATA_KEY_UNTRUSTED`;
+  - depois de `trustMetadataKey`, a criação funciona e a releitura independente confere.
+- **`CONFLICT`:** `modified` antigo → `CONFLICT`, sem gravar.
+- **`GetPendingSessionKeysCount() == 0`** depois de cada etapa, nos dois admins.
+- **Criação:**
+  - `v5-default`: metadados na `shared_key`, sem `description`; notas só no segredo. Releitura pela biblioteca igual;
+  - `v5-totp-standalone` e `v5-default-with-totp`: TOTP igual ao RFC 6238, e `totpInfo` correto;
+  - o usuário comum lê o item compartilhado com o grupo.
+- **Compartilhamento:**
+  - `simulateShare` com o grupo traz o membro (`usuario@example.com`, `missingMetadataKey: false`, de modo que `contain[missing_metadata_key_ids]` é aceito);
+  - `shareResource` grava, e a lista mostra o grupo;
+  - rebaixar a si mesmo → `SELF_ACTION`.
+- **Exclusão:** depois de excluir, `getSecret`, excluir de novo e editar → `RESOURCE_GONE`.
+- **Registro de chamadas:** sem segredo, UUID ou query.
+
+- **B8, ajuste do orquestrador:** a escrita enviada sem resposta confirmada (pânico depois do envio) devolve o código explícito `UNREACHABLE:` (mapeado no `CoreError.kt`), em vez de depender das palavras do texto.
+
+### 10.9 Complemento: criar e renomear pastas (pedido do usuário no aceite, 27/12/2026)
+Arquivo próprio `core/phase5_folders.go` (stub do orquestrador já existe com as assinaturas) + testes. Mesmas regras gerais da seção 10: `begin(true)`, `withWriteTrack`/`recoverWrite`, `dropPendingKeys`, textos de erro fixos (nunca o nome digitado no texto do erro).
+
+| Chamada | Retorno | Regras |
+|---|---|---|
+| `createFolder(name, folderParentId)` | JSON `Folder` (`id`, `name`, `folderParentId`, `unreadable:false`, `permission:"owner"`) | `name` com `TrimSpace`; vazio, mais de 256 caracteres (runas) ou com caractere de controle → `INVALID_INPUT`. `folderParentId` `""` = raiz (manda `null`); senão UUID válido (`INVALID_INPUT`) e a conta precisa de "pode editar" ou "dono" na pasta-mãe (`folderLevel`; menos → `PERMISSION_DENIED`; pasta-mãe inexistente → `RESOURCE_GONE`). `POST /folders.json` com `{"name","folder_parent_id"}` em claro (pasta v4: o 5.10 recusa criar pasta v5 pela API, 8.6). Se as configurações de tipos de metadados do servidor proibirem pasta v4, recusar antes de enviar com `INVALID_INPUT` e texto fixo (verificar a rota de configurações que a biblioteca já usa; se não houver como saber, deixar o servidor responder e mapear o 400). A pasta nova fica só da conta (o servidor não herda permissões da mãe para quem cria; confirmar no Docker). |
+| `renameFolder(id, name)` | JSON `Folder` relido (`GET /folders/{id}.json?contain[permission]=1`) | Mesma validação de `name`. `id` inválido → `INVALID_INPUT`. Pasta inexistente ou sem acesso → `RESOURCE_GONE`. Nível menor que "pode editar" → `PERMISSION_DENIED`. Pasta com `metadata` cifrado → `INVALID_INPUT` com texto fixo (renomear pasta v5 fica para depois). Mesmo nome atual → sucesso sem escrita. `PUT /folders/{id}.json` com `{"name"}`. |
+
+Erros do servidor: 400 → `INVALID_INPUT` (nome do campo, nunca valor); 403 → `PERMISSION_DENIED`; 404 → `RESOURCE_GONE`; sem resposta depois de enviar → `UNREACHABLE`. `maskPath` já troca UUID por `{id}`; conferir `/folders/{id}.json` no teste do registro.
+
+Testes: `httptest` (sucesso na raiz e em subpasta, cada erro acima, `READ_ONLY`, nome com controle, 256/257 caracteres, corpo com `null` na raiz, mesmo nome sem escrita, pasta v5 recusada) e ponta a ponta no Docker em `core/fase5_e2e_test.go` (criar na raiz, criar subpasta, renomear, segundo usuário com "pode ler" numa pasta compartilhada recebe `PERMISSION_DENIED` ao criar dentro e ao renomear; a pasta nova não aparece para o outro usuário; limpeza no fim).
+
+**O que o dev-core validou (27/12/2026, Passbolt CE 5.10.0, subteste `TestE2EFase5/pastas`; `core/phase5_folders.go`, testes em `core/phase5_folders_test.go`; `phase4.go`/`phase5.go` sem mudança; assinaturas gomobile iguais ao stub):**
+- **Corpo aceito:** `POST /folders.json` com `{"name","folder_parent_id":null}` cria na raiz; com o UUID da mãe, cria a subpasta. A pasta sai v4 (nome em claro, sem `metadata`). `PUT /folders/{id}.json` só com `{"name"}` renomeia; a mãe e as permissões ficam iguais.
+- **Permissões da pasta nova:** só a conta, como dono, inclusive dentro de pasta compartilhada com um grupo. O servidor não herda as permissões da mãe, e o membro do grupo não vê a pasta nova.
+- **Nome:** 256 caracteres multibyte aceitos e gravados iguais; 257 → 400 `name.maxLength` (o núcleo recusa antes, `INVALID_INPUT`).
+- **Pasta só de leitura:** criar dentro → 400 `folder_parent_id.has_folder_access`; renomear → **403**. As duas viram `PERMISSION_DENIED`, e o núcleo recusa antes de enviar. Pasta inexistente ou que a conta não vê → `RESOURCE_GONE` (o GET dá 404).
+- **Configuração v4/v5:** a biblioteca lê `/metadata/types/settings.json` no login. Com `allow_creation_of_v4_folders=false`, o núcleo recusa com `INVALID_INPUT`, sem POST. O servidor também recusa a pasta v4 (400 sem nomes de campo → `INVALID_INPUT` "o servidor recusou o pedido"). Renomear pasta v4 que já existe continua funcionando nessa configuração. Mesmo com `allow_creation_of_v5_folders=true`, o 5.10 recusa pasta só com `metadata` (400 `name._required`), então não houve pasta v5 para testar ao vivo. A recusa de renomear pasta v5 só tem teste `httptest`.
+- **Erros do núcleo:** os textos são fixos. Num 400, a lista de campos tira qualquer chave igual ao nome digitado. Sem resposta, volta sem código ("deadline exceeded", `UNREACHABLE`). Pânico depois do envio → `UNREACHABLE:` (pelo `recoverWrite` comum; o teste cobre só o pânico antes do envio). Se a releitura falha depois do `PUT`, o núcleo devolve o nome gravado, sem erro.
+- **Registro de chamadas:** `POST /folders.json`, `GET`/`PUT /folders/{id}.json`, sem UUID, sem query e sem o nome da pasta.
+- **Detalhes:** nome igual ao atual (comparação exata, depois do `trim`) → sucesso sem `PUT`; só mudar maiúsculas grava. O `id` da pasta-mãe aceita espaços em volta. "Caractere de controle" = categoria Cc do Unicode (inclui tab, quebra de linha, DEL e U+0080–U+009F); texto UTF-8 inválido → `INVALID_INPUT`.
+
+## 11. Fase 5: lado Android (orquestrador, 27/12/2026)
+Histórias F5-01 a F5-17, decisões 1 a 11 aprovadas, critérios C11 a C28.
+
+### 11.1 Camada de dados (pronta, orquestrador)
+- `data/ResourceWrite.kt`: `ResourceKind` (PASSWORD, PASSWORD_TOTP, TOTP), `TotpInput` (toString mascarado), `TotpChange` (Keep, Remove, Replace), `ResourceInput` (null = manter; `toJson()` no formato 10.2), `ShareChange` (level null = remover), `ShareSimulation`/`SharePerson`, `MetadataKeyInfo`, `TotpInfo` e parsers.
+- `Resource` ganhou `permission: PermissionLevel` e `favoriteId`; `Folder` ganhou `permission`.
+- `PassboltGateway`: `createResource`, `updateResource(id, expectedModified, input)`, `deleteResource`, `moveResource`, `setFavorite`, `simulateShare`, `shareResource`, `metadataKeyInfo`, `trustMetadataKey`, `totpInfo`, `totpPreview`. `GoPassboltGateway` com STUB até o `.aar` da Fase 5.
+- `ErrorKind`: `CONFLICT`, `PERMISSION_DENIED`, `NO_OWNER`, `METADATA_KEY_UNTRUSTED`, `METADATA_KEY_UNAVAILABLE` (textos em `strings.xml`).
+- `FakePassboltGateway`: as escritas passam por `write()` (READ_ONLY, writeResults, writes); `resourceInputs`, `shareChanges`, `writtenResource`, `shareSimulation`, `metadataKey`, `trustedFingerprints`, `totpInfos`, `preview`.
+
+### 11.2 Telas de senha (dev-android A), `ui/passwords/PasswordsApi.kt`
+- `PasswordsDeps.writes: PasswordWrites?` (null = modo desligado). `PasswordWrites(enabled, activityLog, actor, metadataKey, onMessage)`.
+- `PasswordFormContent(deps, mode, onDone, onCancel)`: Nova senha e Editar (F5-01, F5-02, F5-04, F5-13, F5-14, C24, C27); usa `TotpEditor` de B; antes de gravar chama `writes.metadataKey.ensureTrusted()`.
+- `PasswordsContent(..., onNewPassword)`; `PasswordDetailContent(..., onEdit, onShare, onDeleted)`; Mover (folha com seletor de pasta, F5-06), Excluir (decisões 1 e 2), Favoritar (F5-07, decisão 3) e as ações por nível (F5-12) ficam dentro do Detalhe.
+- Gravação de atividade e regras de escrita: mesmo padrão de `ui/users/UserWrites.kt` (`runWrite`, geração do `ActivityLog`, C28), com as ações novas do `ActivityLog` (dev-seguranca-app).
+- Depois de cada escrita: C26 (`repo.refreshPasswords()`, descarta segredo revelado).
+
+### 11.3 Navegação, chave de metadados e Atividade (dev-android B), `ui/main/**`
+- Rotas novas: `MainScreen.NewPassword(folderId)`, `EditPassword(id)`, `SharePassword(id)`, todas `isWrite` (somem ao desligar o modo, C11/C13).
+- MainShell cria `PasswordWrites` só com o modo ligado e passa em `PasswordsDeps.writes`.
+- `MetadataKeyGate` (`ui/main/MetadataKeyGate.kt`): diálogo de F5-17 renderizado pelo MainShell; usa o cofre do dev-seguranca-app e `gateway.trustMetadataKey`. No início de cada sessão (MainShell), entrega ao núcleo a impressão guardada (`trustMetadataKey(saved ?: "")`).
+- Ajustes > Segurança > "Chave de metadados" (F5-17 itens 5 e 7; consulta com o modo desligado; troca só com a digital).
+- Central de ações: "Nova senha"; rodapé atualizado. Textos da Atividade para as ações de senha (F5-15).
+
+### 11.4 TOTP no formulário (dev-android B), `ui/totp/**`
+`TotpEditorState(current, canRemove, required)` + `TotpEditor(state, gateway, clock, onSuggestName, onSuggestUsername, onExpectExternal)`. Câmera: CameraX + ZXing core (T1), permissão pedida só ao tocar "Ler QR", quadros só em memória, fecha no bloqueio e em segundo plano. `AndroidManifest.xml`: `CAMERA` com `uses-feature required=false` (orquestrador). Leitura do link com o leitor `otpauth://` do dev-seguranca-app; prévia com `gateway.totpPreview`.
+
+### 11.5 Compartilhar (dev-android B), `ui/share/**`
+`SharePasswordContent(deps, resourceId, onDone)`: F5-05 e decisão 7 (a própria linha não rebaixa nem remove; sempre um dono; simular antes de confirmar).
+
+### 11.6 Segurança (dev-seguranca-app), `security/**`
+Gerador (F5-04), leitor `otpauth://`, campo secreto (C24), impressão digital confiada no cofre (F5-17), ações de senha no `ActivityLog` e CSV (F5-15, T3). API publicada no topo de cada arquivo.
+
+### 11.7 API de segurança entregue (dev-seguranca-app, 27/12/2026)
+- **Gerador** `security/PasswordGenerator.kt`: `GeneratorOptions(length=20, upper, lower, digits, symbols, avoidAmbiguous=false)` com `.normalized()`, `.withClass(c, on)` (nunca desliga a última), `.withLength(n)`; `PasswordGenerator().generate(o): CharArray` (zerar ao descartar); `PasswordGenerator.strength(o)` → `PasswordStrength(bits, level: WEAK|MEDIUM|STRONG)`; `PasswordGeneratorPrefs(context).load()/save()/clear()` (só opções).
+- **Link TOTP** `security/OtpAuthLink.kt`: `OtpAuthParser.parse(text)` → `Ok(link)` | `Hotp` | `Invalid(OtpAuthError)`; `looksLikeOtpAuth(text)`; `OtpAuthLink(secret, issuer, account, algorithm.wire, digits, period, shortSecret, suggestedName, suggestedUsername)`; `Base32Secret.check(input)` → `EMPTY|INVALID|SHORT|OK`, `Base32Secret.normalize(input)`.
+- **Campo secreto (C24)** `security/SecretTextField.kt`: `SecretTextField(state: TextFieldState, label, ..., multiLine, revealed, onRevealedChange, actions)`; o `TextFieldState` fica no ViewModel; `NoPersonalizedLearning { }` envolve o formulário inteiro; `ExcludeFromAutofill()`; `TextFieldState.toCharArray()`, `.setSecret(chars)`, `.wipe()`.
+- **Chave de metadados (F5-17)** em `Vault`: `trustedMetadataKey(): VaultResult<String?>` (`Ok(null)` = ainda não confirmada; `Error` ≠ não confirmada), `trustMetadataKeyFirstUse(fp): MetadataTrustWrite` (SAVED, DIFFERENT_ALREADY_TRUSTED, INVALID, NO_ACCOUNT, ERROR; sem digital), `replaceTrustedMetadataKey(activity, fp)` (Ajustes, com a digital); `MetadataKeyFingerprint.normalize/blocks/same`. `wipe()` apaga.
+- **Atividade (F5-15)**: `ActivityAction.RESOURCE_CREATE/UPDATE/DELETE/SHARE/MOVE/FAVORITE/UNFAVORITE` (campo `target: USER|ITEM`); `security/ResourceActivity.kt`: `entry(...)`, `createDetail`, `updateDetail(Set<ResourceField>)`, `moveDetail`, `shareDetail`. Saneamento zera e-mail de alvo item e descarta campo com `otpauth:`.
+- **CSV (T3)**: `data_hora;administrador;acao;tipo_alvo;alvo;alvo_email;detalhe;resultado`, `tipo_alvo` = `usuario`|`item`. Entradas da Fase 3 continuam legíveis.
+
+### 11.8 Complemento: pastas no app (pedido do usuário no aceite, 27/12/2026)
+**Pronto (orquestrador):** `PassboltGateway.createFolder(name, folderParentId): Folder` e `renameFolder(id, name): Folder`; `parseFolder`; `FakePassboltGateway` (`write("createFolder", name, parentId)`, `write("renameFolder", id, name)`, `writtenFolder`); `ActivityTarget.FOLDER`, `ActivityAction.FOLDER_CREATE` e `FOLDER_RENAME`; `tipo_alvo` = `pasta` no CSV; textos "Pasta criada: X" e "Pasta renomeada: X" na Atividade (`ui/main/ActivityRules.kt`).
+
+**Segurança (pronto, orquestrador):** `security/FolderActivity.kt` no padrão de `ResourceActivity`: `FolderActivity.entry(at, actorName, actorEmail, action, folderId, folderName, detail, outcome, errorCode)` (só ações com alvo `FOLDER`), `createDetail(parentName: String?)` = "em Raiz" ou "em <pasta>", `renameDetail(old, new)` = "<antigo> → <novo>". Saneamento: alvo `FOLDER` tem `targetEmail` vazio (como item). Testes (agente testes): CSV com `pasta`, leitura de registros antigos sem mudança, `ResourceActivity.entry` recusa alvo pasta e `FolderActivity.entry` recusa os outros.
+
+**dev-android A (`ui/passwords/**`, `res/values/strings_passwords.xml`):**
+1. Lista de senhas, com `deps.writes != null` e navegando por pastas (sem busca nem filtro ativos): ação **"Nova pasta"** ao lado de "+ Nova senha". Cria na pasta aberta (raiz = raiz). Some dentro de pasta em que a conta não tem "pode editar" ou "dono".
+2. Dentro de uma pasta com "pode editar" ou "dono": ação **"Renomear pasta"** (na linha da trilha ou num menu de três pontos da pasta aberta). Pasta ilegível (`unreadable`): sem renomear.
+3. Diálogo com um campo "Nome da pasta" (texto comum, não secreto), "Criar"/"Salvar" e "Cancelar". Validação local igual à do núcleo (vazio, mais de 256, controle) e nome igual a uma pasta irmã (sem diferenciar maiúsculas, depois do `trim`) → "Já existe uma pasta com esse nome aqui." sem chamar o gateway. Renomear com o mesmo nome fecha sem gravar.
+4. Gravação pela trava global `PasswordWriteLock.Global` e o padrão `runPasswordWrite` (C28: confere `writes.enabled()` logo antes; geração do `ActivityLog`). Atividade com `FolderActivity`. Sucesso: mensagem "Pasta criada." / "Pasta renomeada.", `repo.refreshPasswords()`, e depois de criar abre a pasta nova. Erros: mesmos textos das escritas de senha (`UNREACHABLE` = "pode ou não ter sido feita"; `RESOURCE_GONE` recarrega a lista; `SESSION_EXPIRED` → `repo.reportSessionExpired()`).
+5. Formulário **Nova senha** (só modo `New`): o campo Pasta mostra **"Raiz (só você)"** quando o destino é a raiz, e o seletor de pasta aberto pelo formulário mostra a linha da raiz como "Raiz (só você)". O seletor de **Mover** continua com "Raiz" (mover não muda quem tem acesso). O aviso das pastas continua.
+6. Tema claro e escuro; nada de `rememberSaveable` com o nome digitado (C19: estado no ViewModel).

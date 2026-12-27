@@ -36,6 +36,13 @@ const (
 	codeHealth      = "HEALTH_UNAVAILABLE"
 	codeNotPending  = "NOT_PENDING"
 	codeUnavailable = "ACTION_UNAVAILABLE"
+
+	// Fase 5 (contrato 10.5)
+	codeConflict        = "CONFLICT"
+	codePermission      = "PERMISSION_DENIED"
+	codeNoOwner         = "NO_OWNER"
+	codeMetaUntrusted   = "METADATA_KEY_UNTRUSTED"
+	codeMetaUnavailable = "METADATA_KEY_UNAVAILABLE"
 )
 
 // timeout é variável só para os testes encurtarem; não muda em produção.
@@ -50,6 +57,12 @@ type Session struct {
 	loggedIn bool
 	readOnly bool
 	vault    vault // Fase 4: parâmetros TOTP só na memória (phase4.go)
+	// Fase 5: impressão digital (40 hex maiúsculas) da chave de metadados em que
+	// o usuário confiou (trustMetadataKey); vazia = nenhuma (phase5.go).
+	trustedMetaFP string
+	// Fase 5 (B1): resultado do último simulateShare (item + mudanças + quem
+	// ganha/perde acesso); shareResource só grava se a simulação final for igual.
+	lastShareSim *shareSimRecord
 }
 
 // NewSession abre a chave privada. Nada é enviado ao servidor ainda.
@@ -186,6 +199,8 @@ func (s *Session) verifyServer(ctx context.Context, serverKey string) error {
 // Não chamar ao mesmo tempo que outro método da mesma Session.
 func (s *Session) Close() {
 	s.vault.wipe()
+	s.trustedMetaFP = ""
+	s.lastShareSim = nil
 	if s.client != nil {
 		s.dropPendingKeys()
 		s.client.ClearCache()
@@ -196,6 +211,8 @@ func (s *Session) Close() {
 // Logout encerra a sessão e apaga a chave da memória. A Session não é reutilizável.
 func (s *Session) Logout() error {
 	s.vault.wipe()
+	s.trustedMetaFP = ""
+	s.lastShareSim = nil
 	s.dropPendingKeys()
 	if !s.loggedIn {
 		return nil

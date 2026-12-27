@@ -57,8 +57,33 @@ fun activityActionText(entry: ActivityEntry): ResText {
             if (role != null) ResText(R.string.main_activity_action_role, listOf(who, role.groupValues[2]))
             else ResText(R.string.main_activity_action_update, listOf(who))
         }
+        // Fase 5 (F5-15): ações de senha; alvo = nome do item, nunca segredo.
+        ActivityAction.RESOURCE_CREATE -> ResText(R.string.main_activity_action_resource_create, listOf(who))
+        ActivityAction.RESOURCE_UPDATE -> ResText(R.string.main_activity_action_resource_update, listOf(who))
+        ActivityAction.RESOURCE_DELETE -> ResText(R.string.main_activity_action_resource_delete, listOf(who))
+        ActivityAction.RESOURCE_SHARE -> ResText(R.string.main_activity_action_resource_share, listOf(who))
+        ActivityAction.RESOURCE_MOVE -> moveDestination(entry.detail)
+            ?.let { ResText(R.string.main_activity_action_resource_move_to, listOf(who, it)) }
+            ?: ResText(R.string.main_activity_action_resource_move, listOf(who))
+        ActivityAction.RESOURCE_FAVORITE -> ResText(R.string.main_activity_action_resource_favorite, listOf(who))
+        ActivityAction.RESOURCE_UNFAVORITE -> ResText(R.string.main_activity_action_resource_unfavorite, listOf(who))
+        // Complemento da Fase 5: pastas; alvo = nome da pasta.
+        ActivityAction.FOLDER_CREATE -> ResText(R.string.main_activity_action_folder_create, listOf(who))
+        ActivityAction.FOLDER_RENAME -> ResText(R.string.main_activity_action_folder_rename, listOf(who))
     }
 }
+
+/**
+ * Pasta de destino do detalhe de MOVE (`ResourceActivity.moveDetail`: "Raiz → Infra"), para
+ * "Movida para Infra: PG teste 1" (F5-15 item 3). Detalhe sem a seta ou vazio: null.
+ */
+fun moveDestination(detail: String): String? {
+    val i = detail.lastIndexOf(MOVE_ARROW)
+    if (i < 0) return null
+    return detail.substring(i + MOVE_ARROW.length).trim().takeIf { it.isNotEmpty() }
+}
+
+private const val MOVE_ARROW = " → "
 
 /** Selo do resultado (F3-05 item 8), por texto: "Sucesso", "Falha", "Bloqueada", "Sem resposta". */
 @StringRes
@@ -84,6 +109,7 @@ fun ActivityOutcome.tone(): PillTone = when (this) {
 fun activityReasonText(entry: ActivityEntry): Int? {
     if (entry.outcome != ActivityOutcome.FAILED && entry.outcome != ActivityOutcome.BLOCKED) return null
     val kind = ErrorKind.entries.firstOrNull { it.name == entry.errorCode.trim() } ?: return null
+    val folder = entry.action.target == app.passgestor.security.ActivityTarget.FOLDER
     return when (kind) {
         ErrorKind.SESSION_EXPIRED -> R.string.main_activity_reason_session
         ErrorKind.SELF_ACTION -> R.string.main_activity_reason_self
@@ -93,6 +119,15 @@ fun activityReasonText(entry: ActivityEntry): Int? {
         ErrorKind.INVALID_INPUT -> R.string.main_activity_reason_invalid
         ErrorKind.NOT_PENDING -> R.string.main_activity_reason_not_pending
         ErrorKind.ACTION_UNAVAILABLE -> R.string.main_activity_reason_unavailable
+        // Fase 5 (F5-15): ações de senha.
+        ErrorKind.CONFLICT -> R.string.main_activity_reason_conflict
+        ErrorKind.PERMISSION_DENIED ->
+            if (folder) R.string.main_activity_reason_permission_folder else R.string.main_activity_reason_permission
+        ErrorKind.NO_OWNER -> R.string.main_activity_reason_no_owner
+        ErrorKind.RESOURCE_GONE ->
+            if (folder) R.string.main_activity_reason_gone_folder else R.string.main_activity_reason_gone
+        ErrorKind.METADATA_KEY_UNTRUSTED, ErrorKind.METADATA_KEY_UNAVAILABLE ->
+            R.string.main_activity_reason_metadata_key
         else -> null
     }
 }

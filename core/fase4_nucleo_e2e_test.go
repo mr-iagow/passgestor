@@ -523,7 +523,8 @@ func TestE2EFase4Nucleo(t *testing.T) {
 		must(t, json.Unmarshal([]byte(listJSON), &raw), "JSON genérico de listResources")
 		allowed := map[string]bool{"id": true, "name": true, "username": true, "uris": true, "description": true,
 			"folderParentId": true, "type": true, "hasPassword": true, "hasTotp": true, "favorite": true, "owned": true,
-			"groupIds": true, "modified": true, "expired": true, "unreadable": true}
+			"groupIds": true, "modified": true, "expired": true, "unreadable": true,
+			"permission": true, "favoriteId": true} // Fase 5 (contrato 10.1)
 		for _, r := range raw {
 			for k := range r {
 				if !allowed[k] {

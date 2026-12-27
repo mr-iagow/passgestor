@@ -137,7 +137,9 @@ class ActivityRulesTest {
         val entries = ActivityAction.entries.zip(ActivityOutcome.entries + ActivityOutcome.entries) { a, o ->
             e(action = a, outcome = o, detail = "nome, papel user → admin", code = if (o == ActivityOutcome.SUCCESS) "" else "LAST_ADMIN")
         }
-        assertEquals(entries, ActivityRules.parse(ActivityRules.serialize(entries)))
+        // Fase 5: ações de item saem saneadas (e-mail do alvo vazio); as da Fase 3 voltam iguais.
+        assertEquals(entries.map(ActivityRules::sanitize), ActivityRules.parse(ActivityRules.serialize(entries)))
+        assertEquals(entries.take(6), ActivityRules.parse(ActivityRules.serialize(entries)).take(6))
         assertEquals(emptyList<ActivityEntry>(), ActivityRules.parse(ActivityRules.serialize(emptyList())))
     }
 

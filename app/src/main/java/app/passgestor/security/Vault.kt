@@ -13,6 +13,7 @@ import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -70,6 +71,9 @@ sealed interface VaultResult<out T> {
  * - `pg.confirm` (Keystore, mesma política de `pg.passphrase`): só autoriza "Permitir
  *   alterações" ([confirmWrites]); não protege dado guardado. Criada no [save] ou, em cofre da
  *   Fase 2, na primeira [confirmWrites]. Apagada junto com o cofre.
+ * - `metadata-key.bin` (cifrado com `pg.key`): impressão digital confiada da chave de metadados
+ *   (F5-17; API em MetadataKeyTrust.kt: [trustedMetadataKey], [trustMetadataKeyFirstUse],
+ *   [replaceTrustedMetadataKey]). Apagado por [wipe] e por [save].
  * - Arquivos `versão|iv|cifrado` em `noBackupFilesDir`; AAD amarra cada arquivo à URL e à
  *   impressão digital guardadas (troca nas preferências invalida o cofre).
  * - [StoredAccount] em SharedPreferences privadas (sem segredo); gravadas por último, como
@@ -82,6 +86,10 @@ class Vault(context: Context) {
     private val dir = File(appContext.noBackupFilesDir, DIR)
     private val keyFile = File(dir, FILE_KEY)
     private val passFile = File(dir, FILE_PASSPHRASE)
+    /** F5-17: impressão confiada da chave de metadados, cifrada com `pg.key` (MetadataKeyTrust.kt). */
+    private val metadataStore = MetadataKeyStore(File(dir, MetadataKeyStore.FILE)) {
+        KeystoreKeys.get(KeystoreKeys.ALIAS_KEY)
+    }
     private val prefs: SharedPreferences =
         appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -306,19 +314,85 @@ class Vault(context: Context) {
      * `pg.passphrase` ainda existe e não foi invalidada (sem decifrar nada).
      */
     suspend fun confirmWrites(activity: FragmentActivity): VaultResult<Unit> = mutex.withLock {
-        account() ?: return@withLock VaultResult.NoAccount
+        confirmLocked(activity, confirmTexts())
+    }
+
+    /**
+     * F5-17 (MetadataKeyTrust.kt): impressão digital confiada da chave de metadados.
+     * Ok(null) = ainda não confirmada; Error = falha momentânea (não é "não confirmada").
+     */
+    suspend fun trustedMetadataKey(): VaultResult<String?> = mutex.withLock {
+        val account = account() ?: return@withLock VaultResult.NoAccount
+        withContext(Dispatchers.IO) {
+            when (val r = synchronized(fileLock) { metadataStore.read(metadataAad(account)) }) {
+                is MetadataKeyStore.Read.Ok -> VaultResult.Ok(r.fingerprint)
+                MetadataKeyStore.Read.Failed -> VaultResult.Error
+            }
+        }
+    }
+
+    /**
+     * F5-17 item 3: "Confiar" na primeira escrita. Sem biometria; só grava se não houver outra
+     * impressão confiada (a mesma = SAVED sem regravar).
+     */
+    suspend fun trustMetadataKeyFirstUse(fingerprint: String): MetadataTrustWrite = mutex.withLock {
+        val fp = MetadataKeyFingerprint.normalize(fingerprint) ?: return@withLock MetadataTrustWrite.INVALID
+        val account = account() ?: return@withLock MetadataTrustWrite.NO_ACCOUNT
+        withContext(Dispatchers.IO) {
+            synchronized(fileLock) {
+                val aad = metadataAad(account)
+                when (val r = metadataStore.read(aad)) {
+                    MetadataKeyStore.Read.Failed -> MetadataTrustWrite.ERROR
+                    is MetadataKeyStore.Read.Ok -> when {
+                        r.fingerprint == fp -> MetadataTrustWrite.SAVED
+                        r.fingerprint != null -> MetadataTrustWrite.DIFFERENT_ALREADY_TRUSTED
+                        metadataStore.write(aad, fp) -> MetadataTrustWrite.SAVED
+                        else -> MetadataTrustWrite.ERROR
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * F5-17 item 5: Ajustes > "Confiar na nova chave". Pede a digital (mesma operação de
+     * [confirmWrites], com textos próprios) e só então grava [fingerprint] no lugar da anterior.
+     */
+    suspend fun replaceTrustedMetadataKey(activity: FragmentActivity, fingerprint: String): VaultResult<Unit> =
+        mutex.withLock {
+            val fp = MetadataKeyFingerprint.normalize(fingerprint) ?: return@withLock VaultResult.Error
+            val account = account() ?: return@withLock VaultResult.NoAccount
+            when (val confirmed = confirmLocked(activity, metadataTexts())) {
+                is VaultResult.Ok -> Unit
+                else -> return@withLock confirmed
+            }
+            withContext(NonCancellable + Dispatchers.IO) {
+                val ok = synchronized(fileLock) {
+                    // A conta pode ter sido trocada durante o prompt: confere de novo.
+                    account() == account && metadataStore.write(metadataAad(account), fp)
+                }
+                if (ok) VaultResult.Ok(Unit) else VaultResult.Error
+            }
+        }
+
+    private fun metadataAad(account: StoredAccount): ByteArray =
+        VaultFormat.aad(VaultFormat.Purpose.METADATA_KEY, account.serverUrl, account.fingerprint)
+
+    /** Corpo de [confirmWrites]; chamar com [mutex] tomado. */
+    private suspend fun confirmLocked(activity: FragmentActivity, texts: BiometricAuth.Texts): VaultResult<Unit> {
+        account() ?: return VaultResult.NoAccount
 
         val cipher: Cipher = when (val r = withContext(Dispatchers.IO) { prepareConfirm() }) {
             is VaultResult.Ok -> r.value
-            else -> return@withLock r.failure()
+            else -> return r.failure()
         }
 
-        val authorized = when (val auth = BiometricAuth.authenticate(activity, confirmTexts(), cipher)) {
+        val authorized = when (val auth = BiometricAuth.authenticate(activity, texts, cipher)) {
             is VaultResult.Ok -> auth.value
-            else -> return@withLock auth.failure()
+            else -> return auth.failure()
         }
 
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             val nonce = ByteArray(CONFIRM_NONCE_BYTES).also(SecureRandom()::nextBytes)
             try {
                 authorized.updateAAD(CONFIRM_AAD)
@@ -364,6 +438,7 @@ class Vault(context: Context) {
         synchronized(fileLock) {
             AtomicFiles.delete(keyFile)
             AtomicFiles.delete(passFile)
+            metadataStore.delete()   // F5-17 item 8
             try {
                 prefs.edit().clear().commit()
             } catch (_: Exception) {
@@ -534,6 +609,12 @@ class Vault(context: Context) {
         appContext.getString(R.string.security_confirm_title),
         appContext.getString(R.string.security_confirm_subtitle),
         appContext.getString(R.string.security_confirm_negative),
+    )
+
+    private fun metadataTexts() = BiometricAuth.Texts(
+        appContext.getString(R.string.security_metadata_key_title),
+        appContext.getString(R.string.security_metadata_key_subtitle),
+        appContext.getString(R.string.security_metadata_key_negative),
     )
 
     private companion object {

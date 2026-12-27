@@ -82,8 +82,12 @@ import app.passgestor.ui.users.UsersViewModel
 import app.passgestor.ui.codes.CodesContent
 import app.passgestor.ui.codes.CodesViewModel
 import app.passgestor.ui.passwords.PasswordDetailContent
+import app.passgestor.ui.passwords.PasswordFormContent
+import app.passgestor.ui.passwords.PasswordFormMode
+import app.passgestor.ui.passwords.PasswordWrites
 import app.passgestor.ui.passwords.PasswordsContent
 import app.passgestor.ui.passwords.PasswordsDeps
+import app.passgestor.ui.share.SharePasswordContent
 import app.passgestor.security.RevealedSecrets
 import java.time.Instant
 import java.time.LocalDate
@@ -103,6 +107,8 @@ class MainDeps(
     val appearance: AppearanceStore,
     val autoLockMinutes: Int = 2,
     val sessionId: Long,           // muda a cada login: recarregar dados
+    /** Fase 5 (F5-17): impressão confiada da chave de metadados no cofre. */
+    val metadataKeyVault: MetadataKeyVault,
 )
 
 /**
@@ -150,20 +156,27 @@ fun MainShell(
         val codesVm = viewModel {
             CodesViewModel(deps.gateway, onSessionExpired = repo::reportSessionExpired, onResourceGone = repo::onResourceGone)
         }
-        MainShellContent(
-            deps = deps,
-            repo = repo,
-            navigator = navigator,
-            usersVm = usersVm,
-            callLogVm = callLogVm,
-            writesVm = writesVm,
-            activityVm = activityVm,
-            codesVm = codesVm,
-            onLockNow = onLockNow,
-            onSessionExpired = onSessionExpired,
-            onSignOut = onSignOut,
-            onExpectExternal = onExpectExternal,
-        )
+        val metadataKey = viewModel {
+            MetadataKeyController(deps.gateway, deps.metadataKeyVault, onSessionExpired = repo::reportSessionExpired)
+        }
+        // F5-08: "Abrir configurações do app" na seção TOTP usa a tolerância curta (como o CSV).
+        CompositionLocalProvider(app.passgestor.ui.totp.LocalTotpExpectExternal provides onExpectExternal) {
+            MainShellContent(
+                deps = deps,
+                repo = repo,
+                navigator = navigator,
+                usersVm = usersVm,
+                callLogVm = callLogVm,
+                writesVm = writesVm,
+                activityVm = activityVm,
+                codesVm = codesVm,
+                metadataKey = metadataKey,
+                onLockNow = onLockNow,
+                onSessionExpired = onSessionExpired,
+                onSignOut = onSignOut,
+                onExpectExternal = onExpectExternal,
+            )
+        }
     }
 }
 
@@ -206,6 +219,7 @@ private fun MainShellContent(
     writesVm: WritesViewModel,
     activityVm: ActivityViewModel,
     codesVm: CodesViewModel,
+    metadataKey: MetadataKeyController,
     onLockNow: () -> Unit,
     onSessionExpired: () -> Unit,
     onSignOut: () -> Unit,
@@ -226,22 +240,44 @@ private fun MainShellContent(
     val writes by writesVm.state.collectAsState()
     val writesEnabled by writesVm.enabled.collectAsState()
     val activity by activityVm.state.collectAsState()
+    val metadataKeyDialog by metadataKey.dialog.collectAsState()
+    val metadataKeySettings by metadataKey.settings.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val resources = LocalContext.current.resources
     val fragmentActivity = LocalActivity.current as? FragmentActivity
 
     LaunchedEffect(repo) { repo.start() }
+    // F5-17 item 4: no início de cada sessão o núcleo recebe a impressão confiada guardada.
+    LaunchedEffect(metadataKey) { metadataKey.deliverSaved() }
     LaunchedEffect(expired) { if (expired) currentOnExpired() }
     LaunchedEffect(writes.sessionExpired) { if (writes.sessionExpired) currentOnExpired() }
     // Modo desligado (botão, bloqueio, sessão nova): nenhuma tela de escrita fica aberta (C11).
-    LaunchedEffect(writesEnabled) { if (!writesEnabled) navigator.dropWriteScreens() }
+    LaunchedEffect(writesEnabled) {
+        if (!writesEnabled) {
+            navigator.dropWriteScreens()
+            metadataKey.onCancel() // diálogo de F5-17 aberto: nada gravado
+        }
+    }
     // Mensagens de uma vez: consome e mostra no escopo da tela (consumir muda a chave do efeito).
     val showMessage: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
     LaunchedEffect(writes.notice) {
         val notice = writes.notice ?: return@LaunchedEffect
         writesVm.consumeNotice()
         showMessage(resources.getString(notice.textRes()))
+    }
+    LaunchedEffect(metadataKeySettings.notice) {
+        val notice = metadataKeySettings.notice ?: return@LaunchedEffect
+        metadataKey.consumeNotice()
+        showMessage(
+            resources.getString(
+                when (notice) {
+                    MetadataKeyNotice.REPLACED -> R.string.main_metadata_key_replaced
+                    MetadataKeyNotice.TOO_MANY_ATTEMPTS -> R.string.main_metadata_key_too_many
+                    MetadataKeyNotice.FAILED -> R.string.main_metadata_key_replace_failed
+                },
+            ),
+        )
     }
     LaunchedEffect(activity.exportResult) {
         val result = activity.exportResult ?: return@LaunchedEffect
@@ -279,20 +315,39 @@ private fun MainShellContent(
         )
     }
 
+    // F5-17: "Confirmar a chave de metadados" na primeira escrita (só com o modo ligado).
+    val pendingKey = metadataKeyDialog
+    if (pendingKey != null && writesEnabled) {
+        MetadataKeyTrustDialog(pendingKey, onTrust = metadataKey::onTrust, onCancel = metadataKey::onCancel)
+    }
+
     // Rolagem das listas mantida ao trocar de aba (F2-07 item 7).
     val usersList = rememberLazyListState()
     val groupsList = rememberLazyListState()
     val codesList = rememberLazyListState()
 
-    // Fase 4 (contrato 9.4/9.5): o que as telas de senha de A recebem, criado uma vez.
-    val passwordsDeps = remember(deps.gateway, deps.clipboard, repo) {
-        PasswordsDeps(deps.gateway, deps.clipboard, repo)
-    }
-
     BackHandler(enabled = nav.canGoBack) { navigator.back() }
 
     val account = deps.account
     val meUser = me.data
+
+    // Fase 5 (contrato 11.3): escritas de senha só com o modo ligado (null = desligado, C11).
+    // [enabled] é conferido pelo ViewModel de A logo antes de chamar o gateway (C28).
+    val passwordWrites = remember(writesEnabled, meUser, deps.activityLog, metadataKey) {
+        if (!writesEnabled) null
+        else PasswordWrites(
+            enabled = { writesVm.enabled.value },
+            activityLog = deps.activityLog,
+            actor = meUser,
+            metadataKey = metadataKey,
+            onMessage = showMessage,
+        )
+    }
+    // Fase 4 (contrato 9.4/9.5): o que as telas de senha de A recebem.
+    val passwordsDeps = remember(deps.gateway, deps.clipboard, repo, passwordWrites) {
+        PasswordsDeps(deps.gateway, deps.clipboard, repo, writes = passwordWrites)
+    }
+    val openNewPassword: (String) -> Unit = { folderId -> navigator.push(MainScreen.NewPassword(folderId)) }
     val openUsers: (UserFilter) -> Unit = { filter ->
         usersVm.openWith(filter)
         navigator.openRoot(MainTab.USERS)
@@ -387,6 +442,7 @@ private fun MainShellContent(
                     codesVm = codesVm,
                     codesList = codesList,
                     onMessage = showMessage,
+                    onNewPassword = openNewPassword,
                 )
                 is MainScreen.UserDetail -> {
                     LaunchedEffect(Unit) { repo.ensureGroups() }
@@ -451,26 +507,72 @@ private fun MainShellContent(
                     resourceId = top.resourceId,
                     onOpenUser = { id -> navigator.push(MainScreen.UserDetail(id)) },
                     onOpenGroup = { id -> navigator.push(MainScreen.GroupDetail(id)) },
+                    onEdit = { id -> if (writesEnabled) navigator.push(MainScreen.EditPassword(id)) },
+                    onShare = { id -> if (writesEnabled) navigator.push(MainScreen.SharePassword(id)) },
+                    onDeleted = { navigator.back() },
                 )
+                // Fase 5: telas de escrita de senha, só compostas com o modo ligado (C11).
+                is MainScreen.NewPassword -> if (passwordsDeps.writes != null) {
+                    PasswordFormContent(
+                        deps = passwordsDeps,
+                        mode = PasswordFormMode.New(top.folderId),
+                        // F5-01 item 6: abre o Detalhe do item novo no lugar do formulário.
+                        onDone = { id -> navigator.replaceTop(MainScreen.PasswordDetail(id)) },
+                        onCancel = { navigator.back() },
+                    )
+                }
+                is MainScreen.EditPassword -> if (passwordsDeps.writes != null) {
+                    PasswordFormContent(
+                        deps = passwordsDeps,
+                        mode = PasswordFormMode.Edit(top.resourceId),
+                        onDone = { navigator.back() },
+                        onCancel = { navigator.back() },
+                    )
+                }
+                is MainScreen.SharePassword -> if (passwordsDeps.writes != null) {
+                    SharePasswordContent(
+                        deps = passwordsDeps,
+                        resourceId = top.resourceId,
+                        onDone = { navigator.back() },
+                    )
+                }
+                MainScreen.MetadataKey -> {
+                    LaunchedEffect(Unit) { metadataKey.openSettings(withServer = true) }
+                    MetadataKeyContent(
+                        state = metadataKeySettings,
+                        onRetry = metadataKey::refreshCurrent,
+                        onReplace = {
+                            metadataKey.replace { fp ->
+                                if (fragmentActivity != null) deps.metadataKeyVault.replace(fragmentActivity, fp)
+                                else VaultResult.Error
+                            }
+                        },
+                    )
+                }
                 MainScreen.Health -> {
                     LaunchedEffect(Unit) { repo.ensureHealth() }
                     HealthContent(health, onCheckAgain = repo::refreshHealth)
                 }
-                MainScreen.Settings -> SettingsContent(
-                    me = meUser,
-                    account = account,
-                    autoLockMinutes = deps.autoLockMinutes,
-                    appearance = appearance,
-                    onAppearanceChange = deps.appearance::set,
-                    onLockNow = onLockNow,
-                    onOpenCallLog = { navigator.push(MainScreen.CallLog) },
-                    onOpenAbout = { navigator.push(MainScreen.About) },
-                    onSignOut = { navigator.push(MainScreen.SignOut) },
-                    writesEnabled = writesEnabled,
-                    canConfirmWrites = deps.canConfirmWrites,
-                    writesBusy = writes.busy,
-                    onWritesChange = setWrites,
-                )
+                MainScreen.Settings -> {
+                    LaunchedEffect(Unit) { metadataKey.openSettings(withServer = false) }
+                    SettingsContent(
+                        me = meUser,
+                        account = account,
+                        autoLockMinutes = deps.autoLockMinutes,
+                        appearance = appearance,
+                        onAppearanceChange = deps.appearance::set,
+                        onLockNow = onLockNow,
+                        onOpenCallLog = { navigator.push(MainScreen.CallLog) },
+                        onOpenAbout = { navigator.push(MainScreen.About) },
+                        onSignOut = { navigator.push(MainScreen.SignOut) },
+                        writesEnabled = writesEnabled,
+                        canConfirmWrites = deps.canConfirmWrites,
+                        writesBusy = writes.busy,
+                        onWritesChange = setWrites,
+                        metadataKeySubtitle = metadataKeySubtitle(metadataKeySettings.saved),
+                        onOpenMetadataKey = { navigator.push(MainScreen.MetadataKey) },
+                    )
+                }
                 MainScreen.About -> {
                     LaunchedEffect(Unit) { repo.ensureServerInfo() }
                     AboutContent(serverInfo = serverInfo)
@@ -521,6 +623,7 @@ private fun TabRoot(
     codesVm: CodesViewModel,
     codesList: LazyListState,
     onMessage: (String) -> Unit,
+    onNewPassword: (folderId: String) -> Unit,
 ) {
     when (tab) {
         MainTab.DASHBOARD -> {
@@ -576,10 +679,16 @@ private fun TabRoot(
             onInvite = onInvite,
             onEnableWrites = onEnableWrites,
             onDisableWrites = onDisableWrites,
+            // F5-01: pela Central, a Nova senha abre na aba Senhas, com destino na raiz.
+            onNewPassword = {
+                navigator.openRoot(MainTab.PASSWORDS)
+                onNewPassword("")
+            },
         )
         MainTab.PASSWORDS -> PasswordsContent(
             deps = passwordsDeps,
             onOpenItem = { id -> navigator.push(MainScreen.PasswordDetail(id)) },
+            onNewPassword = { folderId -> if (writesEnabled) onNewPassword(folderId) },
         )
         MainTab.CODES -> CodesContent(
             deps = passwordsDeps,
@@ -617,6 +726,15 @@ private fun screenTitle(nav: NavState, groups: List<Group>?, passwords: Password
         MainScreen.CallLog -> stringResource(R.string.main_title_call_log)
         MainScreen.InviteUser -> stringResource(R.string.main_title_invite)
         is MainScreen.EditUser -> stringResource(R.string.main_title_edit_user)
+        is MainScreen.NewPassword -> stringResource(R.string.main_title_new_password)
+        // O nome do item no título: conferir antes de gravar (aceite da Fase 5, P10).
+        is MainScreen.EditPassword -> passwordTitle(passwords, top.resourceId)
+            ?.let { stringResource(R.string.main_title_edit_password, it) }
+            ?: stringResource(R.string.main_title_edit_password_unnamed)
+        is MainScreen.SharePassword -> passwordTitle(passwords, top.resourceId)
+            ?.let { stringResource(R.string.main_title_share_password, it) }
+            ?: stringResource(R.string.main_title_share_password_unnamed)
+        MainScreen.MetadataKey -> stringResource(R.string.main_title_metadata_key)
         MainScreen.SignOut -> stringResource(R.string.main_settings_sign_out)
     }
 

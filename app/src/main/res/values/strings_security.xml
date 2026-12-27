@@ -13,4 +13,25 @@
     <string name="security_confirm_title">Confirme para permitir alterações</string>
     <string name="security_confirm_subtitle">Vale até o próximo bloqueio do app</string>
     <string name="security_confirm_negative">Cancelar</string>
+
+    <!-- F5-17: Ajustes > Chave de metadados > Confiar na nova chave -->
+    <string name="security_metadata_key_title">Confirme para confiar na nova chave</string>
+    <string name="security_metadata_key_subtitle">A nova chave de metadados passa a ser usada nas gravações</string>
+    <string name="security_metadata_key_negative">Cancelar</string>
+
+    <!-- C24: campo secreto -->
+    <string name="security_secret_show">Mostrar</string>
+    <string name="security_secret_hide">Ocultar</string>
+    <string name="security_secret_masked_empty">Toque em Mostrar para escrever</string>
+
+    <!-- F5-04: força da senha gerada -->
+    <string name="security_strength_weak">Fraca</string>
+    <string name="security_strength_medium">Média</string>
+    <string name="security_strength_strong">Forte</string>
+
+    <!-- F5-08: link otpauth:// e segredo TOTP (nunca repetem o que foi colado) -->
+    <string name="security_otpauth_hotp">Códigos por contador (HOTP) não são suportados.</string>
+    <string name="security_otpauth_invalid">Link TOTP inválido.</string>
+    <string name="security_totp_secret_invalid">Segredo inválido: use só letras A-Z e números 2-7.</string>
+    <string name="security_totp_secret_short">Segredo curto. Confira se copiou inteiro.</string>
 </resources>

@@ -92,6 +92,44 @@ interface PassboltGateway {
     /** Versão e edição do servidor (Ajustes > Sobre). */
     suspend fun serverInfo(): ServerInfo
 
+    // ---------------------------------------------------------------- Fase 5 (escrita de senhas)
+    // Contrato: docs/CONTRATO.md, seções 10 e 11. Todas exigem "Permitir alterações" (READ_ONLY).
+
+    suspend fun createResource(input: ResourceInput): Resource
+
+    /** [expectedModified]: `Resource.modified` de quando o formulário abriu (CONFLICT se mudou). */
+    suspend fun updateResource(id: String, expectedModified: String, input: ResourceInput): Resource
+
+    suspend fun deleteResource(id: String)
+
+    /** [folderParentId] "" = raiz. Não muda permissões (decisão 8). */
+    suspend fun moveResource(id: String, folderParentId: String)
+
+    suspend fun setFavorite(id: String, on: Boolean): Resource
+
+    suspend fun simulateShare(id: String, changes: List<ShareChange>): ShareSimulation
+
+    suspend fun shareResource(id: String, changes: List<ShareChange>): List<Permission>
+
+    /** Só leitura: impressão da chave de metadados atual e se é a confiada (F5-17). */
+    suspend fun metadataKeyInfo(): MetadataKeyInfo
+
+    /** Entrega ao núcleo a impressão confiada (do cofre, ou recém-confirmada). "" = nenhuma. */
+    suspend fun trustMetadataKey(fingerprint: String)
+
+    suspend fun totpInfo(id: String): TotpInfo
+
+    /** Código de um TOTP digitado, sem rede e sem guardar (prévia do formulário). */
+    suspend fun totpPreview(totp: TotpInput): TotpCode
+
+    // Complemento da Fase 5 (contrato 10.9 e 11.8): pastas.
+
+    /** Cria pasta em [folderParentId] ("" = raiz). Pasta nova fica só da conta. */
+    suspend fun createFolder(name: String, folderParentId: String): Folder
+
+    /** Renomeia a pasta (exige "pode editar" nela). */
+    suspend fun renameFolder(id: String, name: String): Folder
+
     /**
      * Esvazia o registro de chamadas do núcleo (JSON `[CallEntry]`, docs/CONTRATO.md 5.5).
      * Chamar depois de cada operação, inclusive em erro, e gravar no `CallLog`.

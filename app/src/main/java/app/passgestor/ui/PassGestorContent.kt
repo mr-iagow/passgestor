@@ -13,6 +13,7 @@ import app.passgestor.security.Vault
 import app.passgestor.ui.login.LoginFlow
 import app.passgestor.ui.main.MainDeps
 import app.passgestor.ui.main.MainShell
+import app.passgestor.ui.main.VaultMetadataKeys
 import app.passgestor.ui.theme.AppearanceStore
 import app.passgestor.ui.unlock.AccessRoute
 import app.passgestor.ui.unlock.AccessViewModel
@@ -61,6 +62,8 @@ fun PassGestorContent(
                     appearance = appearance,
                     autoLockMinutes = AUTO_LOCK_MINUTES,
                     sessionId = r.sessionId,
+                    // F5-17: impressão confiada da chave de metadados (cofre).
+                    metadataKeyVault = VaultMetadataKeys(vault),
                 )
             }
             MainShell(

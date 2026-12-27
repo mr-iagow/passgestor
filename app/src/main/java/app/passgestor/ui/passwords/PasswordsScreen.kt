@@ -5,7 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,11 +26,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -39,15 +45,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -81,9 +90,17 @@ import java.time.Instant
 /** Chave do ViewModel da aba Senhas no store do MainShell. */
 private const val LIST_KEY = "app.passgestor.ui.passwords.List"
 
+/** Chave do ViewModel de criar e renomear pastas (contrato 11.8). */
+private const val FOLDERS_KEY = "app.passgestor.ui.passwords.Folders"
+
 /** Raiz da aba Senhas (ver [PasswordsContent]). */
 @Composable
-internal fun PasswordsRoot(deps: PasswordsDeps, onOpenItem: (String) -> Unit, modifier: Modifier) {
+internal fun PasswordsRoot(
+    deps: PasswordsDeps,
+    onOpenItem: (String) -> Unit,
+    modifier: Modifier,
+    onNewPassword: (String) -> Unit = {},
+) {
     val repo = deps.repo
     val vm: PasswordsViewModel = viewModel(key = LIST_KEY) { PasswordsViewModel() }
     val state by vm.state.collectAsState()
@@ -100,12 +117,55 @@ internal fun PasswordsRoot(deps: PasswordsDeps, onOpenItem: (String) -> Unit, mo
             repo.ensureGroups()
         }
     }
+    // Contrato 11.8: criar e renomear pastas (só com alterações ligadas).
+    val folderVm: FolderActionsViewModel = viewModel(key = FOLDERS_KEY) {
+        FolderActionsViewModel(clock = { Instant.ofEpochMilli(deps.clock()) })
+    }
+    val folderState by folderVm.state.collectAsState()
+    val lockBusy by PasswordWriteLock.Global.busy.collectAsState()
+    val currentDeps by rememberUpdatedState(deps)
+    val res = LocalResources.current
+    val writesOn = deps.writes != null
+    LaunchedEffect(writesOn) { if (!writesOn) folderVm.discard() }
+    LaunchedEffect(folderState.done) {
+        val done = folderState.done ?: return@LaunchedEffect
+        val created = done.kind == FolderWrite.CREATE
+        currentDeps.writes?.onMessage?.invoke(
+            res.getString(if (created) R.string.passwords_folder_created else R.string.passwords_folder_renamed),
+        )
+        // Depois de criar abre a pasta nova (aparece quando a recarga terminar).
+        if (created) vm.openFolder(done.folderId)
+        folderVm.consumeDone()
+    }
+    LaunchedEffect(folderState.gone) {
+        val gone = folderState.gone ?: return@LaunchedEffect
+        currentDeps.writes?.onMessage?.invoke(
+            res.getString(if (gone == FolderWrite.CREATE) R.string.passwords_folder_parent_gone else R.string.passwords_folder_gone),
+        )
+        folderVm.consumeGone()
+    }
+    val folderUi = if (writesOn) {
+        FolderListUi(
+            state = folderState,
+            lockBusy = lockBusy,
+            onNew = folderVm::openCreate,
+            onRename = folderVm::openRename,
+            onNameChange = folderVm::onNameChange,
+            onConfirm = { tree, parentName ->
+                currentDeps.writeEnv()?.let { folderVm.confirm(it, tree, parentName) }
+            },
+            onDismiss = folderVm::dismiss,
+        )
+    } else {
+        null
+    }
     PasswordsScreen(
         passwords = passwords,
         state = state,
         groups = groups,
         me = me,
         now = Instant.ofEpochMilli(deps.clock()),
+        folderUi = folderUi,
         onQueryChange = vm::onQueryChange,
         onFilterChange = vm::onFilterChange,
         onClearFilter = vm::clearFilter,
@@ -120,11 +180,21 @@ internal fun PasswordsRoot(deps: PasswordsDeps, onOpenItem: (String) -> Unit, mo
         },
         onOpenItem = onOpenItem,
         modifier = modifier,
+        // Fase 5 (F5-01): "+ Nova senha" só com alterações ligadas; destino = pasta aberta.
+        onNewPassword = if (deps.writes != null) {
+            { onNewPassword(newPasswordFolder(state)) }
+        } else {
+            null
+        },
     )
 }
 
+/** Pasta de destino padrão de "+ Nova senha": a aberta na navegação ou a do filtro "Por pasta". */
+internal fun newPasswordFolder(state: PasswordsUiState): String =
+    (state.filter as? PasswordFilter.ByFolder)?.folderId ?: state.folderId
+
 /** Tela sem ViewModel (previews e o [PasswordsRoot]). */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun PasswordsScreen(
     passwords: Loadable<PasswordData>,
@@ -143,65 +213,117 @@ internal fun PasswordsScreen(
     onRetryGroups: () -> Unit,
     onOpenItem: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onNewPassword: (() -> Unit)? = null,
+    /** Contrato 11.8: null = alterações desligadas (sem "Nova pasta" nem "Renomear pasta"). */
+    folderUi: FolderListUi? = null,
 ) {
     val data = passwords.data
     val error = passwords.error
-    Column(modifier.fillMaxSize()) {
-        when {
-            data == null && error != null -> LoadErrorContent(error, onRetry = onRefresh, loading = passwords.loading)
-            data == null -> CenteredProgress()
-            else -> {
-                val tree = remember(data) { FolderTree(data.folders, data.resources) }
-                val counts = remember(data, now.epochSecond / 60) { countPasswords(data.resources, now) }
-                val view = remember(data, tree, state.query, state.filter, state.folderId, now.epochSecond / 60) {
-                    buildListView(data.resources, tree, state.query, state.filter, state.folderId, now)
-                }
-                // "Voltar" dentro de pasta sobe um nível; composto depois do BackHandler do MainShell.
-                BackHandler(enabled = view.browsing && view.folderId.isNotEmpty()) { onGoUp(tree) }
+    val tree = remember(data) { data?.let { FolderTree(it.folders, it.resources) } }
+    val view = remember(data, tree, state.query, state.filter, state.folderId, now.epochSecond / 60) {
+        if (data == null || tree == null) null
+        else buildListView(data.resources, tree, state.query, state.filter, state.folderId, now)
+    }
+    val folderActions = if (tree != null && view != null) {
+        folderListActions(tree, view.folderId, view.browsing, writesOn = folderUi != null)
+    } else {
+        FolderListActions.NONE
+    }
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            when {
+                data == null && error != null -> LoadErrorContent(error, onRetry = onRefresh, loading = passwords.loading)
+                data == null || tree == null || view == null -> CenteredProgress()
+                else -> {
+                    val counts = remember(data, now.epochSecond / 60) { countPasswords(data.resources, now) }
+                    // "Voltar" dentro de pasta sobe um nível; composto depois do BackHandler do MainShell.
+                    BackHandler(enabled = view.browsing && view.folderId.isNotEmpty()) { onGoUp(tree) }
 
-                SearchAndFilters(state, counts, onQueryChange, onFilterChange, onOpenPicker)
-                ActiveFilterBar(state.filter, tree, groups.data, view.count, onClearFilter)
-                when (state.picker) {
-                    FilterPicker.GROUP -> GroupPickerSheet(
-                        choices = remember(groups.data, me.data, data) {
-                            val g = groups.data
-                            val meId = me.data?.id
-                            if (g == null || meId == null) null else groupChoices(g, meId, data.resources)
-                        },
-                        loading = groups.loading || me.loading,
-                        error = groups.error ?: me.error.takeIf { me.data == null },
-                        selected = (state.filter as? PasswordFilter.ByGroup)?.groupId,
-                        onPick = { onFilterChange(PasswordFilter.ByGroup(it)) },
-                        onRetry = onRetryGroups,
-                        onDismiss = onDismissPicker,
-                    )
-                    FilterPicker.FOLDER -> FolderPickerSheet(
-                        tree = tree,
-                        selected = (state.filter as? PasswordFilter.ByFolder)?.folderId,
-                        onPick = { onFilterChange(PasswordFilter.ByFolder(it)) },
-                        onDismiss = onDismissPicker,
-                    )
-                    null -> Unit
-                }
-                PullToRefreshBox(
-                    isRefreshing = passwords.refreshing,
-                    onRefresh = onRefresh,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    PasswordList(
-                        data = data,
-                        view = view,
-                        state = state,
-                        error = error,
-                        loading = passwords.loading,
-                        now = now,
+                    SearchAndFilters(state, counts, onQueryChange, onFilterChange, onOpenPicker)
+                    ActiveFilterBar(state.filter, tree, groups.data, view.count, onClearFilter)
+                    when (state.picker) {
+                        FilterPicker.GROUP -> GroupPickerSheet(
+                            choices = remember(groups.data, me.data, data) {
+                                val g = groups.data
+                                val meId = me.data?.id
+                                if (g == null || meId == null) null else groupChoices(g, meId, data.resources)
+                            },
+                            loading = groups.loading || me.loading,
+                            error = groups.error ?: me.error.takeIf { me.data == null },
+                            selected = (state.filter as? PasswordFilter.ByGroup)?.groupId,
+                            onPick = { onFilterChange(PasswordFilter.ByGroup(it)) },
+                            onRetry = onRetryGroups,
+                            onDismiss = onDismissPicker,
+                        )
+                        FilterPicker.FOLDER -> FolderPickerSheet(
+                            tree = tree,
+                            selected = (state.filter as? PasswordFilter.ByFolder)?.folderId,
+                            onPick = { onFilterChange(PasswordFilter.ByFolder(it)) },
+                            onDismiss = onDismissPicker,
+                        )
+                        null -> Unit
+                    }
+                    PullToRefreshBox(
+                        isRefreshing = passwords.refreshing,
                         onRefresh = onRefresh,
-                        onOpenFolder = onOpenFolder,
-                        onOpenItem = onOpenItem,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        PasswordList(
+                            data = data,
+                            view = view,
+                            state = state,
+                            error = error,
+                            loading = passwords.loading,
+                            now = now,
+                            onRefresh = onRefresh,
+                            onOpenFolder = onOpenFolder,
+                            onOpenItem = onOpenItem,
+                            onRenameFolder = if (folderActions.rename && folderUi != null) {
+                                {
+                                    tree.folder(view.folderId)?.let { f -> folderUi.onRename(f, tree.parentOf(f)) }
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        val newFolderIn: String? = if (folderActions.create && folderUi != null) view?.folderId else null
+        if ((onNewPassword != null || newFolderIn != null) && data != null) {
+            // "Nova pasta" ao lado de "+ Nova senha"; em tela estreita (ou fonte grande) desce uma linha.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+            ) {
+                if (newFolderIn != null && folderUi != null) {
+                    ExtendedFloatingActionButton(
+                        onClick = { folderUi.onNew(newFolderIn) },
+                        icon = { Icon(PasswordIcons.Folder, contentDescription = null) },
+                        text = { Text(stringResource(R.string.passwords_folder_new)) },
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                if (onNewPassword != null) {
+                    ExtendedFloatingActionButton(
+                        onClick = onNewPassword,
+                        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                        text = { Text(stringResource(R.string.passwords_new)) },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
             }
         }
+    }
+    if (folderUi != null && tree != null) {
+        FolderNameDialog(folderUi, tree)
     }
 }
 
@@ -216,13 +338,14 @@ private fun PasswordList(
     onRefresh: () -> Unit,
     onOpenFolder: (String) -> Unit,
     onOpenItem: (String) -> Unit,
+    onRenameFolder: (() -> Unit)? = null,
 ) {
     // Cada pasta (e a lista corrida) começa do topo.
     val listState = remember(view.browsing, view.folderId) { LazyListState() }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 16.dp),
+        contentPadding = PaddingValues(bottom = 88.dp),
     ) {
         if (error != null) {
             item(key = "error") {
@@ -236,7 +359,7 @@ private fun PasswordList(
             }
         }
         if (view.browsing && view.folderId.isNotEmpty()) {
-            item(key = "breadcrumb") { Breadcrumb(view.breadcrumb, onOpenFolder) }
+            item(key = "breadcrumb") { Breadcrumb(view.breadcrumb, onOpenFolder, onRenameFolder) }
         }
         items(view.folders, key = { "f:" + it.folder.id }) { row ->
             FolderRowView(row, onClick = { onOpenFolder(row.folder.id) })
@@ -418,21 +541,41 @@ private fun filterLabel(filter: PasswordFilter, tree: FolderTree, groups: List<G
 
 /** Trilha "Raiz / Pasta / Subpasta": tocar num nível sobe até ele (F4-06 item 4). */
 @Composable
-private fun Breadcrumb(path: List<Folder>, onOpen: (String) -> Unit) {
+private fun Breadcrumb(path: List<Folder>, onOpen: (String) -> Unit, onRename: (() -> Unit)? = null) {
     val separator = stringResource(R.string.passwords_path_separator)
     Column {
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .background(MaterialTheme.colorScheme.surface),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Crumb(stringResource(R.string.passwords_root), current = path.isEmpty()) { onOpen("") }
-            path.forEachIndexed { i, folder ->
-                Text(separator.trim(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Crumb(folderName(folder), current = i == path.lastIndex) { onOpen(folder.id) }
+            Row(
+                Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Crumb(stringResource(R.string.passwords_root), current = path.isEmpty()) { onOpen("") }
+                path.forEachIndexed { i, folder ->
+                    Text(separator.trim(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Crumb(folderName(folder), current = i == path.lastIndex) { onOpen(folder.id) }
+                }
+            }
+            // Contrato 11.8 item 2: "Renomear pasta" na linha da trilha (pasta aberta).
+            if (onRename != null) {
+                val description = stringResource(R.string.passwords_folder_rename)
+                TextButton(
+                    onClick = onRename,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .semantics { contentDescription = description },
+                ) {
+                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.passwords_folder_rename_short))
+                }
             }
         }
         HorizontalDivider(color = PassGestorTheme.colors.line)
@@ -638,7 +781,11 @@ internal val previewData = PasswordData(
 )
 
 @Composable
-private fun PasswordsPreviewFrame(passwords: Loadable<PasswordData>, state: PasswordsUiState = PasswordsUiState()) {
+private fun PasswordsPreviewFrame(
+    passwords: Loadable<PasswordData>,
+    state: PasswordsUiState = PasswordsUiState(),
+    folderUi: FolderListUi? = null,
+) {
     PassGestorTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             PasswordsScreen(
@@ -647,10 +794,36 @@ private fun PasswordsPreviewFrame(passwords: Loadable<PasswordData>, state: Pass
                 onQueryChange = {}, onFilterChange = {}, onClearFilter = {}, onOpenPicker = {},
                 onDismissPicker = {}, onOpenFolder = {}, onGoUp = {}, onRefresh = {}, onRetryGroups = {},
                 onOpenItem = {},
+                onNewPassword = if (folderUi != null) ({}) else null,
+                folderUi = folderUi,
             )
         }
     }
 }
+
+private fun previewFolderUi(state: FolderWriteState = FolderWriteState()) = FolderListUi(
+    state = state, lockBusy = false, onNew = {}, onRename = { _, _ -> }, onNameChange = {},
+    onConfirm = { _, _ -> }, onDismiss = {},
+)
+
+private val previewWritableData = previewData.copy(
+    folders = previewData.folders.map { it.copy(permission = app.passgestor.data.PermissionLevel.OWNER) },
+)
+
+@ThemePreviews
+@Composable
+private fun PasswordsWritesPreview() =
+    PasswordsPreviewFrame(Loadable(previewWritableData), PasswordsUiState(folderId = "f1"), previewFolderUi())
+
+@ThemePreviews
+@Composable
+private fun PasswordsNewFolderPreview() = PasswordsPreviewFrame(
+    Loadable(previewWritableData),
+    PasswordsUiState(folderId = "f1"),
+    previewFolderUi(
+        FolderWriteState(dialog = FolderDialog(FolderWrite.CREATE, "f1", name = "Redes", issue = FolderNameIssue.DUPLICATE)),
+    ),
+)
 
 @ThemePreviews
 @Composable

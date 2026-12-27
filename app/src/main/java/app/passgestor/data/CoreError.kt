@@ -31,6 +31,21 @@ enum class ErrorKind {
     /** Fase 4: configuração TOTP do item inválida. */
     TOTP_INVALID,
 
+    /** Fase 5: o item mudou desde que o formulário abriu; nada gravado. */
+    CONFLICT,
+
+    /** Fase 5: a conta não tem a permissão necessária no item ou na pasta. */
+    PERMISSION_DENIED,
+
+    /** Fase 5: o compartilhamento deixaria o item sem dono. */
+    NO_OWNER,
+
+    /** Fase 5: chave de metadados diferente da confirmada (ou nenhuma confirmada). Detalhe = impressão atual. */
+    METADATA_KEY_UNTRUSTED,
+
+    /** Fase 5: a conta não tem a chave de metadados do servidor. */
+    METADATA_KEY_UNAVAILABLE,
+
     /** healthCheck() recusado ou em formato desconhecido: mostrar "indisponível". */
     HEALTH_UNAVAILABLE,
 
@@ -74,6 +89,12 @@ private val coded = mapOf(
     "RESOURCE_GONE" to ErrorKind.RESOURCE_GONE,
     "DECRYPT_FAILED" to ErrorKind.DECRYPT_FAILED,
     "TOTP_INVALID" to ErrorKind.TOTP_INVALID,
+    "UNREACHABLE" to ErrorKind.UNREACHABLE, // Fase 5: escrita enviada sem resposta confirmada (B8)
+    "CONFLICT" to ErrorKind.CONFLICT,
+    "PERMISSION_DENIED" to ErrorKind.PERMISSION_DENIED,
+    "NO_OWNER" to ErrorKind.NO_OWNER,
+    "METADATA_KEY_UNTRUSTED" to ErrorKind.METADATA_KEY_UNTRUSTED,
+    "METADATA_KEY_UNAVAILABLE" to ErrorKind.METADATA_KEY_UNAVAILABLE,
 )
 
 private val unreachableHints = listOf(

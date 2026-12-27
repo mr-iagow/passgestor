@@ -11,8 +11,38 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Ação de escrita registrada (BACKLOG F3-05 item 2). */
-enum class ActivityAction { INVITE, UPDATE, SUSPEND, REACTIVATE, RESEND_INVITE, RESET_MFA }
+/** De que é o alvo da entrada: usuário (Fase 3), item do cofre (Fase 5) ou pasta (complemento da Fase 5). */
+enum class ActivityTarget { USER, ITEM, FOLDER }
+
+/**
+ * Ação de escrita registrada (BACKLOG F3-05 item 2; F5-15 item 1).
+ *
+ * Fase 5 (alvo = item; [ActivityEntry.targetId]/[ActivityEntry.targetName] = id e nome do item,
+ * [ActivityEntry.targetEmail] = ""; montar com [ResourceActivity.entry]):
+ * RESOURCE_CREATE ("Senha criada: X", detalhe tipo e pasta), RESOURCE_UPDATE ("Senha alterada: X",
+ * nomes dos campos), RESOURCE_DELETE ("Senha excluída: X"), RESOURCE_SHARE ("Compartilhamento
+ * alterado: X", pessoas e grupos com níveis), RESOURCE_MOVE ("Movida para <pasta>: X", origem →
+ * destino), RESOURCE_FAVORITE ("Favorita: X"), RESOURCE_UNFAVORITE ("Favorita removida: X").
+ * Os nomes ficam gravados no registro: não renomear.
+ */
+enum class ActivityAction(val target: ActivityTarget) {
+    INVITE(ActivityTarget.USER),
+    UPDATE(ActivityTarget.USER),
+    SUSPEND(ActivityTarget.USER),
+    REACTIVATE(ActivityTarget.USER),
+    RESEND_INVITE(ActivityTarget.USER),
+    RESET_MFA(ActivityTarget.USER),
+    RESOURCE_CREATE(ActivityTarget.ITEM),
+    RESOURCE_UPDATE(ActivityTarget.ITEM),
+    RESOURCE_DELETE(ActivityTarget.ITEM),
+    RESOURCE_SHARE(ActivityTarget.ITEM),
+    RESOURCE_MOVE(ActivityTarget.ITEM),
+    RESOURCE_FAVORITE(ActivityTarget.ITEM),
+    RESOURCE_UNFAVORITE(ActivityTarget.ITEM),
+    // Complemento da Fase 5 (contrato 11.8): alvo = pasta (id e nome da pasta).
+    FOLDER_CREATE(ActivityTarget.FOLDER),
+    FOLDER_RENAME(ActivityTarget.FOLDER),
+}
 
 /** Resultado: BLOCKED = SELF_ACTION/LAST_ADMIN; NO_RESPONSE = timeout ou servidor inacessível na escrita. */
 enum class ActivityOutcome { SUCCESS, FAILED, BLOCKED, NO_RESPONSE }
@@ -20,8 +50,11 @@ enum class ActivityOutcome { SUCCESS, FAILED, BLOCKED, NO_RESPONSE }
 /**
  * Uma ação feita neste aparelho. Nunca contém chave, passphrase, código MFA, cookie,
  * token, corpo de requisição ou resposta, texto livre do servidor, impressão digital nem URL.
+ * Fase 5: nunca senha, notas, segredo TOTP, link `otpauth://`, código TOTP, campos extras,
+ * URLs do item nem chave de metadados (F5-15 item 4).
  *
- * @param detail só para INVITE e UPDATE, em pt-BR, montado pela UI (ex.: "papel user → admin"); senão "".
+ * @param detail INVITE e UPDATE: pt-BR, montado pela UI (ex.: "papel user → admin"). Ações de
+ *   item: só pelos construtores de [ResourceActivity]. Demais: "".
  * @param errorCode nome do `ErrorKind` quando não foi SUCCESS; senão "".
  */
 data class ActivityEntry(

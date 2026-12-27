@@ -96,6 +96,9 @@ fun SettingsContent(
     canConfirmWrites: Boolean = false,
     writesBusy: Boolean = false,
     onWritesChange: (Boolean) -> Unit = {},
+    /** Fase 5 (F5-17 item 7): impressão confiada em blocos ou "Ainda não confirmada"; null = sem a linha. */
+    metadataKeySubtitle: String? = null,
+    onOpenMetadataKey: () -> Unit = {},
 ) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val unknown = stringResource(R.string.main_settings_unknown)
@@ -138,6 +141,13 @@ fun SettingsContent(
             enabled = !writesBusy && (writesEnabled || canConfirmWrites),
             onCheckedChange = onWritesChange,
         )
+        if (metadataKeySubtitle != null) {
+            ListRow(
+                title = stringResource(R.string.main_settings_metadata_key),
+                subtitle = metadataKeySubtitle,
+                onClick = onOpenMetadataKey,
+            )
+        }
         ListRow(
             title = stringResource(R.string.main_settings_autolock),
             subtitle = pluralStringResource(R.plurals.main_settings_autolock_value, autoLockMinutes, autoLockMinutes),
@@ -404,6 +414,7 @@ private fun SettingsPreview() {
                 appearance = AppearanceMode.SYSTEM,
                 onAppearanceChange = {}, onLockNow = {}, onOpenCallLog = {}, onOpenAbout = {}, onSignOut = {},
                 canConfirmWrites = true,
+                metadataKeySubtitle = "0123 4567 89AB CDEF 0123 4567 89AB CDEF 0123 4567",
             )
         }
     }

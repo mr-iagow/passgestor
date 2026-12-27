@@ -37,10 +37,10 @@ class ActivityCsvTest {
         assertFalse("sem LF solto", t.replace("\r\n", "").contains('\n'))
         val lines = t.removeSuffix("\r\n").split("\r\n")
         assertEquals(3, lines.size)
-        assertEquals("data_hora;administrador;acao;usuario_nome;usuario_email;detalhe;resultado", lines[0])
+        assertEquals("data_hora;administrador;acao;tipo_alvo;alvo;alvo_email;detalhe;resultado", lines[0])
         assertEquals(ActivityCsv.HEADER, lines[0])
         assertEquals(
-            "2026-12-27 10:00:00 -03:00;Ana Souza <ana@example.com>;Convite enviado para Diego Rocha;Diego Rocha;diego@example.com;;Sucesso",
+            "2026-12-27 10:00:00 -03:00;Ana Souza <ana@example.com>;Convite enviado para Diego Rocha;usuario;Diego Rocha;diego@example.com;;Sucesso",
             lines[1],
         )
     }
@@ -64,7 +64,7 @@ class ActivityCsvTest {
     @Test
     fun ordemRecebidaMantida() {
         val lines = text(encode(listOf(e(name = "B"), e(name = "A"), e(name = "C")))).split("\r\n")
-        assertEquals(listOf("B", "A", "C"), lines.drop(1).filter { it.isNotEmpty() }.map { it.split(';')[3] })
+        assertEquals(listOf("B", "A", "C"), lines.drop(1).filter { it.isNotEmpty() }.map { it.split(';')[4] })
     }
 
     @Test
@@ -113,7 +113,7 @@ class ActivityCsvTest {
         val entry = e(name = "=cmd|' /C calc'!A0", email = "@example.com", detail = "papel \"user\" → admin;\nnome")
             .copy(actorName = "", actorEmail = "+ana@example.com")
         val line = text(encode(listOf(entry))).split("\r\n", limit = 2)[1]
-        assertTrue(line, line.startsWith("2026-12-27 10:00:00 -03:00;'+ana@example.com;Convite enviado para =cmd|' /C calc'!A0;'=cmd|' /C calc'!A0;'@example.com;\"papel \"\"user\"\" → admin;\nnome\";Sucesso"))
+        assertTrue(line, line.startsWith("2026-12-27 10:00:00 -03:00;'+ana@example.com;Convite enviado para =cmd|' /C calc'!A0;usuario;'=cmd|' /C calc'!A0;'@example.com;\"papel \"\"user\"\" → admin;\nnome\";Sucesso"))
     }
 
     @Test

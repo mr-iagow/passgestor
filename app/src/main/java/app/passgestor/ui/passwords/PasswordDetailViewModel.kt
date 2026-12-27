@@ -92,14 +92,34 @@ class PasswordDetailViewModel(
     /** Segredo revelado deste item (só memória), ou null se não foi decifrado ou foi descartado. */
     fun secret(): SecretData? = holder.get(resourceId)
 
+    /** `modified` do item da última abertura (Fase 5: muda depois de uma escrita). */
+    private var version: String? = null
+
     /**
      * Ao abrir o Detalhe: "Quem tem acesso" (se ainda não veio) e o código TOTP do item
      * ([hasTotp], C18: calculado ao abrir).
+     *
+     * Fase 5 (C26): [reloadPermissions] recarrega "Quem tem acesso" mesmo se já veio (ao voltar
+     * de Compartilhar ou Editar, com alterações ligadas). [version] (`Resource.modified`): se
+     * mudou desde a última abertura, o segredo revelado e o código antigos saem e são buscados
+     * de novo só por toque (segredo) ou já (código).
      */
-    fun start(hasTotp: Boolean) {
+    fun start(hasTotp: Boolean, reloadPermissions: Boolean = false, version: String = "") {
         if (expired) return
+        val changed = version.isNotEmpty() && this.version != null && this.version != version
+        if (version.isNotEmpty()) this.version = version
+        if (changed) {
+            secretJob?.cancel()
+            totpJob?.cancel()
+            secretJob = null
+            totpJob = null
+            holder.clear()
+            _state.update {
+                it.copy(totp = Loadable(), revealed = emptySet(), revealedFields = emptySet(), busy = null, secretError = null, secretErrorPart = null)
+            }
+        }
         val p = _state.value.permissions
-        if (p.data == null && !p.loading) loadPermissions()
+        if (!p.loading && (p.data == null || reloadPermissions || changed)) loadPermissions()
         if (hasTotp && _state.value.totp.data == null && totpJob?.isActive != true) loadTotp()
     }
 

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fase 5 (F5-08): seção TOTP do formulário e leitura de QR (dono: dev-android B). -->
+<resources>
+    <string name="totp_configured">TOTP configurado · %1$s · %2$d dígitos · %3$d s</string>
+    <string name="totp_replace">Substituir</string>
+    <string name="totp_remove">Remover TOTP</string>
+    <string name="totp_remove_title_named">Remover o TOTP de %1$s?</string>
+    <string name="totp_remove_title">Remover o TOTP deste item?</string>
+    <string name="totp_remove_text">Ao salvar, o item passa a ser só Senha e o código deixa de aparecer no app e na extensão.</string>
+    <string name="totp_remove_confirm">Remover</string>
+    <string name="totp_removed">O TOTP será removido ao salvar.</string>
+    <string name="totp_undo">Desfazer</string>
+    <string name="totp_new_title">Novo TOTP</string>
+    <string name="totp_new_hint">O segredo atual não é mostrado. Informe o novo pelo QR, pelo link ou digitando.</string>
+    <string name="totp_cancel_replace">Manter o TOTP atual</string>
+    <string name="totp_scan">Ler QR</string>
+    <string name="totp_paste">Colar link</string>
+    <string name="totp_secret_label">Segredo (base32)</string>
+    <string name="totp_secret_hint">Cole o link otpauth:// aqui ou digite o segredo.</string>
+    <string name="totp_advanced">Avançado</string>
+    <string name="totp_advanced_show">Mostrar opções avançadas</string>
+    <string name="totp_advanced_hide">Ocultar opções avançadas</string>
+    <string name="totp_algorithm">Algoritmo</string>
+    <string name="totp_digits">Dígitos</string>
+    <string name="totp_period">Período (segundos)</string>
+    <string name="totp_period_invalid">Período inválido: use de 1 a 86400 segundos.</string>
+    <string name="totp_preview_title">Código atual</string>
+    <string name="totp_preview_remaining">Troca em %1$d s</string>
+    <string name="totp_preview_hint">Confira se o código bate com o do serviço antes de salvar.</string>
+    <string name="totp_preview_error">Não foi possível calcular o código com estes dados.</string>
+    <string name="totp_qr_not_totp">Este QR não é de um código TOTP.</string>
+    <string name="totp_camera_denied">Sem acesso à câmera. Cole o link ou digite o segredo.</string>
+    <string name="totp_camera_error">Não foi possível abrir a câmera. Cole o link ou digite o segredo.</string>
+    <string name="totp_open_settings">Abrir configurações do app</string>
+    <string name="totp_clipboard_empty">Nada para colar. Copie o link otpauth:// e toque em Colar link.</string>
+    <string name="totp_camera_title">Aponte a câmera para o QR do TOTP</string>
+    <string name="totp_camera_close">Fechar câmera</string>
+</resources>

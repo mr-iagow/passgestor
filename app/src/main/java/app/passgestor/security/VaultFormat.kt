@@ -49,7 +49,12 @@ internal object VaultFormat {
     }
 
     /** Finalidade de cada arquivo; entra no AAD para um arquivo não passar pelo outro. */
-    enum class Purpose(val label: String) { KEY("key"), PASSPHRASE("passphrase") }
+    enum class Purpose(val label: String) {
+        KEY("key"),
+        PASSPHRASE("passphrase"),
+        /** F5-17: impressão digital confiada da chave de metadados ([MetadataKeyStore]). */
+        METADATA_KEY("metadata-key"),
+    }
 
     /**
      * Dados associados (AAD) do GCM: amarram o conteúdo cifrado à finalidade e à URL do
