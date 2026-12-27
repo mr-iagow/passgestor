@@ -1,0 +1,11 @@
+# Sobreposição: recria o Passbolt com o plugin de MFA DESLIGADO (validar
+# DELETE /mfa/setup/{id}.json, contrato 6.4). O banco e as chaves continuam.
+# docker compose -f compose.yml -f compose.mfa-off.yml up -d --wait
+services:
+  passbolt:
+    environment:
+      # Com passbolt.php montado o entrypoint não descobre a impressão digital
+      # da chave do servidor sozinho; isto força a descoberta.
+      PASSBOLT_GPG_SERVER_KEY_FINGERPRINT_FORCE: "true"
+    volumes:
+      - ./mfa-off.php:/etc/passbolt/passbolt.php:ro

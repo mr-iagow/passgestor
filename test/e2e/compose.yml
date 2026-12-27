@@ -1,0 +1,63 @@
+# Passbolt CE 5.10 DESCARTÁVEL para os testes de ponta a ponta (F4-14).
+# Nunca aponte o app ou os testes para o Passbolt da empresa.
+# Uso: scripts/e2e.ps1 (sobe, cria admins de teste, roda os testes) e
+#      scripts/e2e.ps1 -Down (apaga containers e volumes).
+# Senha do banco: gerada pelo script em test/e2e/.env (ignorado pelo Git).
+name: passgestor-e2e
+
+services:
+  db:
+    # Versão da documentação oficial (passbolt_docker, docker-compose-ce.yaml).
+    image: mariadb:10.11
+    restart: "no"
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "true"
+      MYSQL_DATABASE: passbolt
+      MYSQL_USER: passbolt
+      MYSQL_PASSWORD: ${DB_PASSWORD:?rode scripts/e2e.ps1 para gerar test/e2e/.env}
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  passbolt:
+    image: passbolt/passbolt:5.10.0-2-ce
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # http só em loopback: o núcleo aceita http apenas para localhost/127.0.0.1
+      # (core/core.go, INSECURE_URL); qualquer outro host exige https válido.
+      APP_FULL_BASE_URL: http://127.0.0.1:${PB_PORT:-9480}
+      PASSBOLT_SSL_FORCE: "false"
+      DATASOURCES_DEFAULT_HOST: db
+      DATASOURCES_DEFAULT_USERNAME: passbolt
+      DATASOURCES_DEFAULT_PASSWORD: ${DB_PASSWORD}
+      DATASOURCES_DEFAULT_DATABASE: passbolt
+      PASSBOLT_REGISTRATION_PUBLIC: "false"
+      # E-mails ficam na tabela email_queue (SMTP inexistente; nada sai da máquina).
+      EMAIL_TRANSPORT_DEFAULT_HOST: 127.0.0.1
+      EMAIL_TRANSPORT_DEFAULT_PORT: "1"
+      EMAIL_DEFAULT_FROM: no-reply@example.com
+      PASSBOLT_KEY_EMAIL: server@example.com
+    volumes:
+      - gpg:/etc/passbolt/gpg
+      - jwt:/etc/passbolt/jwt
+    command: ["/usr/bin/wait-for.sh", "-t", "0", "db:3306", "--", "/docker-entrypoint.sh"]
+    ports:
+      - "127.0.0.1:${PB_PORT:-9480}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/healthcheck/status.json | grep -q '\"body\":\"OK\"'"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+volumes:
+  db:
+  gpg:
+  jwt:
