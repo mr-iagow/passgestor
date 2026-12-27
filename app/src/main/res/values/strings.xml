@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PassGestor</string>
+
+    <!-- Comuns -->
+    <string name="action_retry">Tentar novamente</string>
+    <string name="action_back">Voltar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="loading">Carregando</string>
+    <string name="footer_credits">Desenvolvido por Iago Oliveira · v%1$s</string>
+
+    <!-- Configurar este aparelho -->
+    <string name="setup_title">Configurar este aparelho</string>
+    <string name="setup_subtitle">Nesta versão a chave fica só na memória e some ao fechar o app.</string>
+    <string name="setup_server_label">Servidor</string>
+    <string name="setup_server_placeholder">https://pass.empresa.com</string>
+    <string name="setup_key_label">Chave privada</string>
+    <string name="setup_choose_key">Escolher arquivo da chave</string>
+    <string name="setup_change_key">Trocar arquivo da chave</string>
+    <string name="setup_key_chosen">Arquivo: %1$s</string>
+    <string name="setup_key_chosen_unnamed">Arquivo da chave escolhido</string>
+    <string name="setup_passphrase_label">Passphrase</string>
+    <string name="setup_passphrase_show">Mostrar passphrase</string>
+    <string name="setup_passphrase_hide">Ocultar passphrase</string>
+    <string name="setup_verify">Verificar e continuar</string>
+    <string name="setup_delete_hint">Depois de importar, apague o arquivo da chave dos downloads.</string>
+    <string name="key_error_too_large">O arquivo é grande demais para ser uma chave (limite de 64 KiB).</string>
+    <string name="key_error_not_private">O arquivo não contém uma chave privada PGP. Exporte a chave privada no Passbolt.</string>
+    <string name="key_error_unreadable">Não foi possível ler o arquivo. Escolha de novo.</string>
+    <string name="notice_session_expired">Sua sessão expirou. Escolha a chave e informe a passphrase para entrar de novo.</string>
+    <string name="notice_logged_out">Você saiu. A chave e a passphrase foram apagadas da memória.</string>
+
+    <!-- Conferir servidor -->
+    <string name="confirm_title">Conferir o servidor</string>
+    <string name="confirm_subtitle">Impressão digital da chave de %1$s:</string>
+    <string name="confirm_question">Confere com a impressão digital da chave do servidor mostrada no Passbolt? Se for diferente, não continue.</string>
+    <string name="confirm_ok">Confere, entrar</string>
+
+    <!-- MFA -->
+    <string name="mfa_title">Verificação em duas etapas</string>
+    <string name="mfa_subtitle">Digite o código de 6 dígitos do seu autenticador.</string>
+    <string name="mfa_label">Código</string>
+    <string name="mfa_placeholder">000000</string>
+    <string name="mfa_confirm">Confirmar</string>
+
+    <!-- Servidor inacessível -->
+    <string name="unreachable_title">Servidor inacessível</string>
+    <string name="unreachable_text">Verifique a VPN da empresa e tente de novo.</string>
+
+    <!-- Usuários -->
+    <string name="users_title">Usuários</string>
+    <string name="users_subtitle">%1$s · conectado</string>
+    <string name="users_logout">Sair</string>
+    <string name="users_search_label">Buscar</string>
+    <string name="users_search_placeholder">Nome ou e-mail</string>
+    <string name="users_search_clear">Limpar busca</string>
+    <string name="filter_all">Todos %1$d</string>
+    <string name="filter_pending">Pendentes %1$d</string>
+    <string name="filter_suspended">Suspensos %1$d</string>
+    <string name="filter_admins">Admins %1$d</string>
+    <string name="status_active">Ativo</string>
+    <string name="status_pending">Pendente</string>
+    <string name="status_suspended">Suspenso</string>
+    <string name="user_meta">%1$s · último acesso %2$s</string>
+    <string name="user_never_logged">%1$s · nunca acessou</string>
+    <string name="users_empty">Nenhum usuário no servidor.</string>
+    <string name="users_empty_filtered">Nenhum usuário encontrado com esta busca ou filtro.</string>
+    <string name="users_refresh_failed">Não foi possível atualizar a lista.</string>
+    <string name="logout_title">Sair?</string>
+    <string name="logout_text">A sessão será encerrada e a chave e a passphrase serão apagadas da memória. Para entrar de novo, escolha o arquivo da chave.</string>
+    <string name="logout_confirm">Sair</string>
+
+    <!-- Erros (docs/CONTRATO.md, seção 3) -->
+    <string name="error_title_security">Alerta de segurança</string>
+    <string name="error_insecure_url">Endereço inválido. Use https://</string>
+    <string name="error_bad_key">Chave ou passphrase incorreta.</string>
+    <string name="error_server_mismatch">A chave do servidor não é a que você confirmou. Pode ser um servidor falso. Não continue e avise o responsável pelo Passbolt.</string>
+    <string name="error_auth_refused">O servidor recusou a conta. Confira se ela não foi suspensa ou removida e se a chave é a dela.</string>
+    <string name="error_not_admin">Esta conta não é administradora do Passbolt.</string>
+    <string name="error_mfa_required">Informe o código de verificação.</string>
+    <string name="error_mfa_invalid">Código recusado. Confira o autenticador e tente de novo.</string>
+    <string name="error_session_expired">Sua sessão expirou. Entre de novo.</string>
+    <string name="error_unreachable">Servidor inacessível. Verifique a VPN da empresa.</string>
+    <string name="error_certificate">O certificado do servidor é inválido. Por segurança, o app não continua. Avise o responsável pelo servidor.</string>
+    <string name="error_not_allowed">Operação não permitida: %1$s</string>
+    <string name="error_unknown">Erro do servidor: %1$s</string>
+    <string name="error_unknown_empty">Erro inesperado. Tente de novo.</string>
+</resources>

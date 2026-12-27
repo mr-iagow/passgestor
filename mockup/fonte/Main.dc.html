@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Protótipo do app admin</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+[data-theme="light"]{--bg:#f4f5f7;--surface:#fff;--soft:#eaeef6;--text:#101828;--muted:#566074;--line:#d9dde5;--pri:#101828;--onpri:#fff;--accent:#a30d22;color-scheme:light}
+[data-theme="dark"]{--bg:#0b1020;--surface:#151c2f;--soft:#232c45;--text:#eef1f7;--muted:#a7b0c4;--line:#2c3651;--pri:#e6eaf3;--onpri:#101828;--accent:#ff8a98;color-scheme:dark}
+.f input,.f select{color:var(--text)}
+a{color: var(--accent)}a:hover{color:#6d0916}
+button{font:inherit;cursor:pointer;color:inherit}
+.row{box-shadow:0 1px 0 rgba(16,24,40,.03);display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;min-height:60px;padding:10px 16px;background: var(--surface);border:0;border-bottom:1px solid var(--line);text-align:left;flex-shrink:0}
+.g{flex:1;min-width:0}
+.s{display:block;font-size:12.5px;color: var(--muted);margin-top:2px}
+.h{margin:0;padding:18px 16px 8px;font-size:12px;font-weight:600;color: var(--muted);letter-spacing:.04em;text-transform:uppercase;flex-shrink:0}
+.av{width:40px;height:40px;border-radius:10px;background: var(--soft);color: var(--text);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex-shrink:0}
+.tag{font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:4px;flex-shrink:0}
+.ok{background:#e3f4e8;color:#14602c}.wa{background:#fff1d6;color:#7c4a03}.no{background:#fde5e7;color:#a30d22}
+.b{min-height:50px;border-radius:10px;border:1px solid var(--pri);background:var(--pri);color:var(--onpri);font-weight:600;padding:0 16px;flex-shrink:0}
+.o{background:var(--surface);color:var(--text);border-color:var(--line)}
+.r{background:#a30d22;border-color:#a30d22;color:#fff}
+.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
+.f input,.f select{height:50px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font:inherit;background: var(--surface)}
+.pad{display:flex;flex-direction:column;gap:12px;padding:16px;flex-shrink:0}
+.card{margin:0 12px;background: var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;flex-shrink:0;box-shadow:0 2px 8px rgba(16,24,40,.06)}
+.ib{width:36px;height:36px;border-radius:9px;background: var(--soft);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ico{width:22px;height:22px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;border:0;background:none;font-size:11px;font-weight:600}
+</style>
+</helmet>
+<div data-theme="{{ theme }}" style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: 'IBM Plex Sans', system-ui, sans-serif; position: relative; overflow: hidden">
+
+<sc-if value="{{ bar }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: #101828; color: #fff; border-bottom: 3px solid #c8102e">
+<sc-if value="{{ back }}" hint-placeholder-val="{{ false }}"><button aria-label="Voltar" onClick="{{ goBack }}" style="width: 44px; height: 44px; background: none; border: 0; font-size: 22px; color: #fff">←</button></sc-if>
+<div style="flex: 1"><h1 style="margin: 0; font-size: 18px">{{ heading }}</h1><span style="font-size: 12px; color: #c3cad8">Empresa Exemplo · conectado</span></div>
+<button aria-label="Minha conta" onClick="{{ toSettings }}" class="av" style="border: 0; width: 44px; height: 44px; border-radius: 22px">AS</button>
+</div>
+</sc-if>
+
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column">
+
+<sc-if value="{{ is.unlock }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; display: flex; flex-direction: column; background: #101828; color: #fff">
+<div style="flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px; padding: 24px">
+<svg viewBox="0 0 390 460" preserveAspectRatio="xMidYMax slice" aria-hidden="true" fill="none" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"><defs><radialGradient id="glow" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#c8102e" stop-opacity=".38"></stop><stop offset="1" stop-color="#c8102e" stop-opacity="0"></stop></radialGradient></defs><rect width="390" height="460" fill="url(#glow)"></rect><path d="M100 460V230a95 95 0 01190 0V460" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5"></path><path d="M55 460V230a140 140 0 01280 0V460" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1.5"></path><path d="M10 460V230a185 185 0 01370 0V460" stroke="#ffffff" stroke-opacity="0.07" stroke-width="1.5"></path><path d="M-35 460V230a230 230 0 01460 0V460" stroke="#ffffff" stroke-opacity="0.05" stroke-width="1.5"></path></svg>
+<svg style="position: relative" width="88" height="88" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="44" height="44" rx="12" fill="#c8102e" stroke="none"></rect><path d="M14 36V20a10 10 0 0120 0v16M10 36h28M24 24v6"></path></svg>
+<h1 style="position: relative; margin: 0; font-size: 34px">PassGestor</h1>
+<p style="position: relative; margin: 0; color: #c3cad8">Gestão de usuários para Passbolt</p>
+</div>
+<div style="background: var(--surface); color: var(--text); border-radius: 24px 24px 0 0; padding: 22px 22px 16px; display: flex; flex-direction: column; gap: 12px">
+<button class="row" onClick="{{ toServers }}" style="border: 1px solid var(--line); border-radius: 12px"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 5px; background: #1a7f37; flex-shrink: 0"></span><span class="g"><b>Empresa Exemplo</b><span class="s">pass.empresa.com · online</span></span><span class="s">Trocar</span></button>
+<div class="row" style="border: 0; padding: 0"><span class="av">AS</span><span class="g"><b>Ana Souza</b><span class="s">ana.souza@example.com</span></span></div>
+<button class="b r" onClick="{{ toMfa }}" style="display: flex; align-items: center; justify-content: center; gap: 10px"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 11a7 7 0 0114 0M8 20c-1-3-1-5-1-8a5 5 0 0110 0c0 3 0 5 1 7M12 11c0 4 0 7 1 10"></path></svg>Entrar com biometria</button>
+<button class="b o" onClick="{{ toMfa }}">Usar passphrase</button>
+<button onClick="{{ toVpn }}" style="min-height: 44px; border: 0; background: none; color: var(--muted)">Simular sem conexão</button>
+<p style="margin: 0; text-align: center; font-size: 12px; color: var(--muted)">Desenvolvido por Iago Oliveira · v1.0.0</p>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.setup }}" hint-placeholder-val="{{ false }}">
+<div class="pad" style="padding-top: 40px">
+<h1 style="margin: 0; font-size: 24px">Configurar este aparelho</h1>
+<span class="s">Sua chave fica cifrada somente neste celular.</span>
+<label class="f">Servidor<input value="https://pass.empresa.com"></label>
+<button class="b o">Escolher arquivo da chave</button>
+<label class="f">Passphrase<input type="password"></label>
+<button class="b" onClick="{{ toUnlock }}">Verificar e continuar</button>
+<span class="s">Depois de importar, apague o arquivo da chave dos downloads.</span>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.mfa }}" hint-placeholder-val="{{ false }}">
+<div class="pad" style="padding-top: 72px">
+<h1 style="margin: 0; font-size: 24px">Verificação em duas etapas</h1>
+<span class="s">Digite o código do seu autenticador.</span>
+<label class="f">Código<input inputmode="numeric" placeholder="000000" style="text-align: center; font-size: 24px; letter-spacing: 8px"></label>
+<button class="b" onClick="{{ toHome }}">Confirmar</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.vpn }}" hint-placeholder-val="{{ false }}">
+<div class="pad" style="padding-top: 200px; text-align: center">
+<h1 style="margin: 0; font-size: 22px">Servidor inacessível</h1>
+<span class="s">Verifique a VPN da empresa e tente de novo.</span>
+<button class="b" onClick="{{ toUnlock }}">Tentar novamente</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.home }}" hint-placeholder-val="{{ false }}">
+<div style="background: #101828; color: #fff; padding: 16px 16px 44px; flex-shrink: 0"><span style="font-size: 13px; color: #c3cad8">Domingo, 27 de dezembro</span><h2 style="margin: 4px 0 0; font-size: 22px">Olá, Ana</h2></div>
+<div class="card" style="margin-top: -28px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))"><sc-for list="{{ stats }}" as="k" hint-placeholder-count="4"><button onClick="{{ k.go }}" style="border: 0; background: var(--surface); padding: 14px 2px"><b style="display: block; font-size: 24px">{{ k.n }}</b><span style="font-size: 12px; color: var(--muted)">{{ k.t }}</span></button></sc-for></div>
+<h2 class="h">Ações rápidas</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 12px; flex-shrink: 0"><sc-for list="{{ quick }}" as="q" hint-placeholder-count="4"><button onClick="{{ q.go }}" style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font-size: 12px; font-weight: 600"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" style="color: var(--accent)"><path d="{{ q.d }}"></path></svg>{{ q.t }}</button></sc-for></div>
+<h2 class="h">Servidor</h2>
+<div class="card"><button class="row" onClick="{{ toHealth }}"><span class="g"><b>Tudo operando</b><span class="s">Verificado há 2 minutos</span></span><span class="tag ok">Saudável</span></button></div>
+<h2 class="h">Precisa de atenção</h2>
+<div class="card"><button class="row" onClick="{{ toUsers }}"><span class="g">2 convites sem ativação<span class="s">O mais antigo há 9 dias</span></span><span class="tag wa">Revisar</span></button>
+<button class="row" onClick="{{ toSecurity }}"><span class="g">MFA não exigido<span class="s">Revise a política de acesso</span></span><span class="tag no">Ver</span></button></div>
+<h2 class="h">Atividade recente</h2>
+<div class="card" style="margin-bottom: 16px"><sc-for list="{{ recent }}" as="a" hint-placeholder-count="2"><button class="row" onClick="{{ toActivity }}"><span class="g">{{ a.t }}<span class="s">{{ a.s }}</span></span></button></sc-for></div>
+</sc-if>
+
+<sc-if value="{{ is.users }}" hint-placeholder-val="{{ false }}">
+<div class="pad" style="background: var(--surface); padding-bottom: 12px">
+<label class="f">Buscar<input placeholder="Nome, e-mail ou grupo"></label>
+<div style="display: flex; gap: 6px"><button class="b" style="min-height: 44px; padding: 0 12px; font-size: 13px">Todos 24</button><button class="b o" style="min-height: 44px; padding: 0 12px; font-size: 13px">Pendentes 2</button><button class="b o" style="min-height: 44px; padding: 0 12px; font-size: 13px">Suspensos 1</button></div>
+</div>
+<div style="display: flex; gap: 8px; padding: 10px 12px; flex-shrink: 0"><button class="b o" style="flex: 1" onClick="{{ toBulk }}">Selecionar vários</button><button class="b" style="flex: 1" onClick="{{ toInvite }}">+ Convidar</button></div>
+<sc-for list="{{ users }}" as="u" hint-placeholder-count="6"><button class="row" onClick="{{ u.go }}"><span class="av">{{ u.i }}</span><span class="g"><b>{{ u.n }}</b><span class="s">{{ u.e }}</span></span><span class="tag {{ u.c }}">{{ u.st }}</span></button></sc-for>
+</sc-if>
+
+<sc-if value="{{ is.detail }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 12px; padding: 16px; background: var(--surface); flex-shrink: 0"><span class="av" style="width: 52px; height: 52px; border-radius: 26px">BL</span><div class="g"><b style="font-size: 18px">Bruno Lima</b><span class="s">bruno.lima@example.com</span><span class="s">user · último acesso 26/12 17:40</span></div><span class="tag ok">Ativo</span></div>
+<h2 class="h">Ações</h2>
+<button class="row" onClick="{{ toEdit }}"><span class="ib"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg></span><span class="g">Editar dados e papel</span>›</button>
+<button class="row" onClick="{{ toGroup }}"><span class="ib"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 11a3 3 0 100-6 3 3 0 000 6zM17 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-6 12-6 12 0M15 15c4-1 7 1 7 5"></path></svg></span><span class="g">Gerenciar grupos<span class="s">Suporte N2, NOC</span></span>›</button>
+<button class="row"><span class="ib"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16v12H4zM4 7l8 6 8-6"></path></svg></span><span class="g">Reenviar e-mail de ativação</span>›</button>
+<button class="row"><span class="ib"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8 11V8a4 4 0 018 0v3"></path></svg></span><span class="g">Redefinir MFA</span>›</button>
+<button class="row" onClick="{{ toActivity }}"><span class="ib"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2"></path></svg></span><span class="g">Ver atividade</span>›</button>
+<h2 class="h">Zona de risco</h2>
+<button class="row" onClick="{{ toOffboard }}" style="color: var(--accent)"><span class="g">Desligar colaborador<span class="s">Roteiro completo em um só lugar</span></span>›</button>
+<button class="row" onClick="{{ toSuspend }}" style="color: var(--accent)">Suspender acesso</button>
+<button class="row" onClick="{{ toDelete }}" style="color: var(--accent)">Excluir usuário</button>
+<button class="row" onClick="{{ toBlocked }}">Simular exclusão bloqueada</button>
+</sc-if>
+
+<sc-if value="{{ is.suspended }}" hint-placeholder-val="{{ false }}">
+<div class="row"><span class="av">EP</span><span class="g"><b>Elisa Prado</b><span class="s">elisa.prado@example.com</span></span><span class="tag no">Suspenso</span></div>
+<div class="pad"><button class="b" onClick="{{ toUsers }}">Reativar acesso</button><span class="s">Ela volta a entrar com a mesma chave.</span></div>
+</sc-if>
+
+<sc-if value="{{ is.invite }}" hint-placeholder-val="{{ false }}">
+<div class="pad">
+<label class="f">E-mail corporativo<input type="email" placeholder="nome@empresa.com"></label>
+<label class="f">Nome<input></label>
+<label class="f">Sobrenome<input></label>
+<label class="f">Papel<select><option>user</option><option>admin</option></select></label>
+<span class="s">A ativação é feita no computador, com a extensão.</span>
+<button class="b" onClick="{{ toUsers }}">Enviar convite</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.edit }}" hint-placeholder-val="{{ false }}">
+<div class="pad">
+<label class="f">E-mail (não editável)<input value="bruno.lima@example.com" readonly></label>
+<label class="f">Nome<input value="Bruno"></label>
+<label class="f">Sobrenome<input value="Lima"></label>
+<label class="f">Papel<select><option>user</option><option>admin</option></select></label>
+<button class="b" onClick="{{ toDetail }}">Salvar alterações</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.suspend }}" hint-placeholder-val="{{ false }}">
+<div class="pad" style="padding-top: 28px">
+<h2 style="margin: 0">Suspender Bruno Lima?</h2>
+<span class="s">Ele perde o acesso até ser reativado. Nada é apagado.</span>
+<button class="b r" onClick="{{ toUsers }}">Suspender</button>
+<button class="b o" onClick="{{ toDetail }}">Cancelar</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.delete }}" hint-placeholder-val="{{ false }}">
+<div class="pad" style="padding-top: 28px">
+<h2 style="margin: 0">Excluir Bruno Lima?</h2>
+<span class="s">Simulação aprovada. A exclusão não pode ser desfeita.</span>
+<label class="f">Digite o e-mail para confirmar<input placeholder="bruno.lima@example.com"></label>
+<button class="b r" onClick="{{ toUsers }}">Excluir definitivamente</button>
+<button class="b o" onClick="{{ toDetail }}">Cancelar</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.blocked }}" hint-placeholder-val="{{ false }}">
+<div class="pad"><h2 style="margin: 0">Exclusão bloqueada</h2><span class="s">Bruno é o único dono destes itens.</span></div>
+<div class="row"><span class="g">2 senhas compartilhadas<span class="s">Transfira a propriedade no computador</span></span></div>
+<div class="row"><span class="g">Grupo NOC<span class="s">Defina outro gerente</span></span></div>
+<div class="pad"><button class="b" onClick="{{ toSuspend }}">Suspender em vez de excluir</button><button class="b o" onClick="{{ toDetail }}">Voltar</button></div>
+</sc-if>
+
+<sc-if value="{{ is.groups }}" hint-placeholder-val="{{ false }}">
+<div class="pad"><button class="b" onClick="{{ toNewgroup }}">Novo grupo</button></div>
+<button class="row" onClick="{{ toGroup }}"><span class="g"><b>NOC</b><span class="s">6 membros · 1 gerente</span></span>›</button>
+<button class="row" onClick="{{ toGroup }}"><span class="g"><b>Suporte N2</b><span class="s">9 membros · 2 gerentes</span></span>›</button>
+<button class="row" onClick="{{ toGroup }}"><span class="g"><b>Financeiro</b><span class="s">4 membros · 1 gerente</span></span>›</button>
+</sc-if>
+
+<sc-if value="{{ is.group }}" hint-placeholder-val="{{ false }}">
+<div class="row"><span class="av">BL</span><span class="g">Bruno Lima<span class="s">Gerente</span></span><button class="b o">Alterar</button></div>
+<div class="row"><span class="av">CM</span><span class="g">Carla Mendes<span class="s">Membro</span></span><button class="b o">Alterar</button></div>
+<div class="row"><span class="av">EP</span><span class="g">Elisa Prado<span class="s">Membro</span></span><button class="b o">Alterar</button></div>
+<div class="pad">
+<label class="f">Adicionar membro<input placeholder="Nome ou e-mail"></label>
+<button class="b">Adicionar ao grupo</button>
+<button class="b o">Renomear grupo</button>
+<button class="b o" style="color: var(--accent)">Excluir grupo</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.newgroup }}" hint-placeholder-val="{{ false }}">
+<div class="pad">
+<label class="f">Nome do grupo<input></label>
+<label class="f">Gerente<select><option>Ana Souza</option><option>Carla Mendes</option></select></label>
+<button class="b" onClick="{{ toGroups }}">Criar grupo</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.activity }}" hint-placeholder-val="{{ false }}">
+<h2 class="h">Feito neste aparelho</h2>
+<sc-for list="{{ log }}" as="a" hint-placeholder-count="5"><div class="row"><span class="g">{{ a.t }}<span class="s">{{ a.s }}</span></span><span class="tag {{ a.c }}">{{ a.r }}</span></div></sc-for>
+<div class="pad"><button class="b o">Exportar CSV</button></div>
+</sc-if>
+
+<sc-if value="{{ is.settings }}" hint-placeholder-val="{{ false }}">
+<h2 class="h">Conta</h2>
+<div class="row"><span class="g">Ana Souza<span class="s">ana.souza@example.com · admin</span></span></div>
+<div class="row"><span class="g">Servidor<span class="s">pass.empresa.com</span></span></div>
+<h2 class="h">Segurança</h2>
+<div class="row"><span class="g">Bloqueio automático<span class="s">Após 2 minutos</span></span></div>
+<button class="row" onClick="{{ toUnlock }}">Bloquear agora</button>
+<button class="row" onClick="{{ toggleTheme }}"><span class="g">Aparência<span class="s">{{ themeLabel }} · toque para alternar</span></span></button>
+<button class="row" onClick="{{ toAbout }}">Sobre o aplicativo</button>
+<button class="row" onClick="{{ toLogout }}" style="color: var(--accent)">Sair e apagar chave</button>
+</sc-if>
+
+<sc-if value="{{ is.about }}" hint-placeholder-val="{{ false }}">
+<div class="pad" style="align-items: center; text-align: center; padding-top: 48px">
+<svg width="72" height="72" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="44" height="44" rx="12" fill="#c8102e" stroke="none"></rect><path d="M14 36V20a10 10 0 0120 0v16M10 36h28M24 24v6"></path></svg>
+<h2 style="margin: 8px 0 0">PassGestor</h2>
+<span class="s">Versão 1.0.0</span>
+<p style="margin: 16px 0 0; font-weight: 600">Desenvolvido por Iago Oliveira</p>
+<span class="s">Projeto de código aberto</span>
+<span class="s">Projeto independente, sem vínculo com a Passbolt.</span>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.logout }}" hint-placeholder-val="{{ false }}">
+<div class="pad" style="padding-top: 72px">
+<h2 style="margin: 0">Sair deste aparelho?</h2>
+<span class="s">A sessão termina e a chave é apagada. Para voltar, importe a chave de novo.</span>
+<button class="b r" onClick="{{ toSetup }}">Sair e apagar</button>
+<button class="b o" onClick="{{ toSettings }}">Cancelar</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ is.servers }}" hint-placeholder-val="{{ false }}">
+<h2 class="h">Servidores salvos</h2><div class="card"><div class="row"><span class="g">Empresa Exemplo<span class="s">pass.empresa.com</span></span><span class="tag ok">Atual</span></div><div class="row"><span class="g">Laboratório<span class="s">pass.lab.example.com</span></span></div></div><div class="pad"><button class="b" onClick="{{ toSetup }}">Adicionar servidor</button><button class="b o" onClick="{{ toUnlock }}">Voltar</button></div>
+</sc-if>
+<sc-if value="{{ is.health }}" hint-placeholder-val="{{ false }}">
+<h2 class="h">Estado do servidor</h2><div class="card"><div class="row"><span class="g">Aplicação<span class="s">Respondendo</span></span><span class="tag ok">OK</span></div><div class="row"><span class="g">Banco de dados<span class="s">Conectado</span></span><span class="tag ok">OK</span></div><div class="row"><span class="g">Chave GPG do servidor<span class="s">Válida</span></span><span class="tag ok">OK</span></div><div class="row"><span class="g">Certificado SSL<span class="s">Vence em 21 dias</span></span><span class="tag wa">Atenção</span></div><div class="row"><span class="g">Envio de e-mail<span class="s">SMTP configurado</span></span><span class="tag ok">OK</span></div></div><div class="pad"><button class="b o">Verificar de novo</button><button class="b o" onClick="{{ toEmail }}">Testar e-mail</button></div>
+</sc-if>
+<sc-if value="{{ is.security }}" hint-placeholder-val="{{ false }}">
+<h2 class="h">Políticas da organização</h2><div class="card"><div class="row"><span class="g">MFA<span class="s">TOTP disponível, não exigido</span></span><span class="tag wa">Revisar</span></div><div class="row"><span class="g">Auto cadastro<span class="s">Desativado</span></span><span class="tag ok">OK</span></div><div class="row"><span class="g">Expiração de senhas<span class="s">Desativada</span></span></div><div class="row"><span class="g">Notificações por e-mail<span class="s">Ativas</span></span></div></div><div class="pad"><span class="s">Comece em modo leitura; a edição vem numa fase posterior.</span></div>
+</sc-if>
+<sc-if value="{{ is.email }}" hint-placeholder-val="{{ false }}">
+<div class="pad"><label class="f">Enviar teste para<input type="email" value="ana.souza@example.com"></label><button class="b" onClick="{{ toHealth }}">Enviar e-mail de teste</button><span class="s">Usa o SMTP já configurado no servidor.</span></div>
+</sc-if>
+<sc-if value="{{ is.roles }}" hint-placeholder-val="{{ false }}">
+<h2 class="h">Papéis</h2><div class="card"><div class="row"><span class="g">admin<span class="s">3 usuários</span></span><span class="tag ok">Padrão</span></div><div class="row"><span class="g">user<span class="s">21 usuários</span></span><span class="tag ok">Padrão</span></div><div class="row"><span class="g">suporte<span class="s">Nenhum usuário</span></span><span class="tag wa">Personalizado</span></div></div><div class="pad"><label class="f">Novo papel<input placeholder="Nome do papel"></label><button class="b">Criar papel</button></div>
+</sc-if>
+<sc-if value="{{ is.offboard }}" hint-placeholder-val="{{ false }}">
+<div class="pad"><h2 style="margin: 0">Desligar Bruno Lima</h2><span class="s">Escolha as etapas. Cada uma mostra o resultado.</span></div><div class="card"><label class="row"><input type="checkbox" checked style="width: 22px; height: 22px"><span class="g">Suspender acesso<span class="s">Imediato</span></span></label><label class="row"><input type="checkbox" checked style="width: 22px; height: 22px"><span class="g">Remover dos grupos<span class="s">Suporte N2 e NOC</span></span></label><label class="row"><input type="checkbox" checked style="width: 22px; height: 22px"><span class="g">Redefinir MFA<span class="s">Apaga o segundo fator</span></span></label><label class="row"><input type="checkbox" checked style="width: 22px; height: 22px"><span class="g">Verificar exclusão<span class="s">Somente simulação</span></span></label></div><div class="pad"><span class="s">Troque também as senhas que ele conhecia.</span><button class="b r" onClick="{{ toActivity }}">Executar etapas</button></div>
+</sc-if>
+<sc-if value="{{ is.bulk }}" hint-placeholder-val="{{ false }}">
+<h2 class="h">2 selecionados</h2><div class="card"><label class="row"><input type="checkbox" checked style="width: 22px; height: 22px"><span class="g">Diego Rocha<span class="s">Pendente</span></span></label><label class="row"><input type="checkbox" checked style="width: 22px; height: 22px"><span class="g">Fábio Nunes<span class="s">Ativo</span></span></label><label class="row"><input type="checkbox"  style="width: 22px; height: 22px"><span class="g">Bruno Lima<span class="s">Ativo</span></span></label><label class="row"><input type="checkbox"  style="width: 22px; height: 22px"><span class="g">Carla Mendes<span class="s">Admin</span></span></label></div><div class="pad"><button class="b" onClick="{{ toGroups }}">Adicionar a um grupo</button><button class="b o">Reenviar convites</button><button class="b r" onClick="{{ toUsers }}">Suspender selecionados</button></div>
+</sc-if>
+<sc-if value="{{ is.menu }}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ menu }}" as="m" hint-placeholder-count="4"><h2 class="h">{{ m.t }}</h2><sc-for list="{{ m.items }}" as="x" hint-placeholder-count="3"><button class="row" onClick="{{ x.go }}" style="min-height: 48px"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="{{ x.d }}"></path></svg><span class="g">{{ x.t }}</span>›</button></sc-for></sc-for>
+</sc-if>
+</div>
+
+<sc-if value="{{ bar }}" hint-placeholder-val="{{ true }}">
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--surface); border-top: 1px solid var(--line); flex-shrink: 0">
+<sc-for list="{{ tabs }}" as="b" hint-placeholder-count="5"><button class="tab" onClick="{{ b.go }}" style="color: {{ b.color }}"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="{{ b.d }}"></path></svg>{{ b.t }}</button></sc-for>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":null},"theme":{"editor":null},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const screen = (this.state && this.state.screen) || this.props.start || 'unlock';
+const go = (s) => () => this.setState({ screen: s });
+const theme = (this.state && this.state.theme) || this.props.theme || 'light';
+const I = {
+home: 'M3 11l9-8 9 8M5 10v10h14V10',
+user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6',
+add: 'M9 12a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6',
+group: 'M8 11a3 3 0 100-6 3 3 0 000 6zM17 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-6 12-6 12 0M15 15c4-1 7 1 7 5',
+pause: 'M12 21a9 9 0 100-18 9 9 0 000 18zM10 9v6M14 9v6',
+grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+log: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
+lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3'
+};
+const titles = { home: 'Painel', users: 'Usuários', detail: 'Usuário', suspended: 'Usuário', invite: 'Convidar usuário', edit: 'Editar usuário', suspend: 'Suspender', delete: 'Excluir', blocked: 'Excluir', groups: 'Grupos', group: 'Grupo NOC', newgroup: 'Novo grupo', activity: 'Atividade', settings: 'Ajustes', about: 'Sobre', menu: 'Central de ações', servers: 'Servidores', health: 'Saúde do servidor', security: 'Segurança', email: 'E-mail', roles: 'Papéis', offboard: 'Desligamento', bulk: 'Ações em lote' };
+const parents = { detail: 'users', suspended: 'users', invite: 'users', edit: 'detail', suspend: 'detail', delete: 'detail', blocked: 'detail', group: 'groups', newgroup: 'groups', about: 'settings', servers: 'settings', health: 'home', security: 'menu', email: 'health', roles: 'menu', offboard: 'detail', bulk: 'users' };
+const item = (t, d, s) => ({ t, d: I[d], go: go(s) });
+const user = (n, e, i, st, c, s) => ({ n, e, i, st, c, go: go(s) });
+const log = [
+{ t: 'Convite enviado para Diego Rocha', s: 'Hoje, 01:12 · Ana Souza', r: 'Sucesso', c: 'ok' },
+{ t: 'Elisa Prado suspensa', s: 'Ontem, 18:03 · Ana Souza', r: 'Sucesso', c: 'ok' },
+{ t: 'Bruno Lima adicionado ao NOC', s: '24/12, 09:41 · Ana Souza', r: 'Sucesso', c: 'ok' },
+{ t: 'Exclusão de Bruno Lima', s: '23/12, 16:20 · Ana Souza', r: 'Bloqueada', c: 'wa' },
+{ t: 'Papel de Carla Mendes: admin', s: '22/12, 11:05 · Ana Souza', r: 'Sucesso', c: 'ok' }
+];
+const current = screen === 'menu' ? 'menu' : screen === 'activity' ? 'activity' : ['groups','group','newgroup'].includes(screen) ? 'groups' : screen === 'home' ? 'home' : 'users';
+const out = {
+theme,
+themeLabel: theme === 'dark' ? 'Escuro' : 'Claro',
+toggleTheme: () => this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }),
+is: { [screen]: true },
+bar: !!titles[screen],
+back: !!parents[screen],
+goBack: go(parents[screen] || 'home'),
+heading: titles[screen] || '',
+stats: [['24','Usuários','users'],['21','Ativos','users'],['2','Pendentes','users'],['1','Suspensos','suspended']].map((a) => ({ n: a[0], t: a[1], go: go(a[2]) })),
+quick: [item('Convidar','add','invite'), item('Suspender','pause','users'), item('Grupos','group','groups'), item('Todas','grid','menu')],
+recent: log.slice(0, 2),
+log,
+users: [
+user('Ana Souza','ana.souza@example.com','AS','Ativo','ok','detail'),
+user('Bruno Lima','bruno.lima@example.com','BL','Ativo','ok','detail'),
+user('Carla Mendes','carla.mendes@example.com','CM','Ativo','ok','detail'),
+user('Diego Rocha','diego.rocha@example.com','DR','Pendente','wa','detail'),
+user('Elisa Prado','elisa.prado@example.com','EP','Suspenso','no','suspended'),
+user('Fábio Nunes','fabio.nunes@example.com','FN','Ativo','ok','detail')
+],
+menu: [
+{ t: 'Usuários', items: [item('Convidar usuário','add','invite'), item('Buscar e editar','user','users'), item('Suspender ou reativar','pause','users'), item('Excluir usuário','user','users'), item('Desligar colaborador','pause','offboard'), item('Ações em lote','group','bulk')] },
+{ t: 'Grupos', items: [item('Criar grupo','group','newgroup'), item('Membros e gerentes','group','groups')] },
+{ t: 'Servidor', items: [item('Saúde do servidor','grid','health'), item('Testar e-mail','log','email'), item('Papéis','user','roles'), item('Políticas de segurança','lock','security')] },
+{ t: 'Auditoria e segurança', items: [item('Atividade','log','activity'), item('Bloquear aplicativo','lock','unlock')] }
+],
+tabs: [['Painel','home','home'],['Usuários','user','users'],['Ações','grid','menu'],['Grupos','group','groups'],['Atividade','log','activity']].map((a) => ({ t: a[0], d: I[a[1]], go: go(a[2]), color: current === a[2] ? 'var(--accent)' : 'var(--muted)' }))
+};
+['setup','unlock','mfa','vpn','home','users','detail','suspended','invite','edit','suspend','delete','blocked','groups','group','newgroup','activity','settings','about','logout','menu','servers','health','security','email','roles','offboard','bulk'].forEach((s) => {
+out['to' + s.charAt(0).toUpperCase() + s.slice(1)] = go(s);
+});
+return out;
+}
+}
+</script>
+</body>
+</html>

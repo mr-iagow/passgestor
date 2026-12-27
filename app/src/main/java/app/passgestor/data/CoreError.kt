@@ -1,0 +1,79 @@
+package app.passgestor.data
+
+/** Tipos de erro que as telas tratam (docs/CONTRATO.md, seção 3). */
+enum class ErrorKind {
+    INSECURE_URL,
+    BAD_KEY,
+    SERVER_MISMATCH,
+    AUTH_REFUSED,
+    NOT_ADMIN,
+    MFA_REQUIRED,
+    MFA_INVALID,
+    READ_ONLY,
+    SELF_ACTION,
+    LAST_ADMIN,
+    CONFIRMATION_MISMATCH,
+    UNKNOWN_ROLE,
+    INVALID_INPUT,
+
+    /** Sem sessão ou sessão expirada: volta ao Login. */
+    SESSION_EXPIRED,
+
+    /** Timeout, DNS, conexão recusada: provavelmente a VPN está desligada. */
+    UNREACHABLE,
+
+    /** Certificado TLS inválido. Nunca oferecer ignorar. */
+    CERTIFICATE,
+
+    UNKNOWN,
+}
+
+/**
+ * Erro vindo do núcleo, já classificado. [detail] é o texto do servidor ou do
+ * núcleo, sem o código; nunca contém chave, passphrase ou código MFA.
+ */
+class CoreException(val kind: ErrorKind, val detail: String, cause: Throwable? = null) :
+    Exception("$kind: $detail", cause)
+
+private val coded = mapOf(
+    "INSECURE_URL" to ErrorKind.INSECURE_URL,
+    "BAD_KEY" to ErrorKind.BAD_KEY,
+    "SERVER_MISMATCH" to ErrorKind.SERVER_MISMATCH,
+    "AUTH_REFUSED" to ErrorKind.AUTH_REFUSED,
+    "NOT_ADMIN" to ErrorKind.NOT_ADMIN,
+    "MFA_REQUIRED" to ErrorKind.MFA_REQUIRED,
+    "MFA_INVALID" to ErrorKind.MFA_INVALID,
+    "READ_ONLY" to ErrorKind.READ_ONLY,
+    "SELF_ACTION" to ErrorKind.SELF_ACTION,
+    "LAST_ADMIN" to ErrorKind.LAST_ADMIN,
+    "CONFIRMATION_MISMATCH" to ErrorKind.CONFIRMATION_MISMATCH,
+    "UNKNOWN_ROLE" to ErrorKind.UNKNOWN_ROLE,
+    "INVALID_INPUT" to ErrorKind.INVALID_INPUT,
+    "NO_SESSION" to ErrorKind.SESSION_EXPIRED,
+)
+
+private val unreachableHints = listOf(
+    "timeout", "deadline exceeded", "no such host", "connection refused",
+    "network is unreachable", "no route to host", "connection reset",
+    "unexpected eof", "broken pipe", "dial tcp",
+)
+private val certificateHints = listOf("x509", "certificate", "tls:")
+// 401/403 só como número isolado: "API error (code 401)" sim, UUID "9b401c2e" não.
+private val sessionPattern = Regex("""\b(401|403)\b|unauthorized|forbidden""")
+
+/** Classifica uma exceção vinda do `core.aar` (ou já classificada). */
+fun classify(t: Throwable): CoreException {
+    if (t is CoreException) return t
+    val msg = t.message.orEmpty().trim()
+    val code = msg.substringBefore(':', "")
+    coded[code]?.let { return CoreException(it, msg.substringAfter(':').trim(), t) }
+
+    val lower = msg.lowercase()
+    val kind = when {
+        certificateHints.any { it in lower } -> ErrorKind.CERTIFICATE
+        unreachableHints.any { it in lower } -> ErrorKind.UNREACHABLE
+        sessionPattern.containsMatchIn(lower) -> ErrorKind.SESSION_EXPIRED
+        else -> ErrorKind.UNKNOWN
+    }
+    return CoreException(kind, msg, t)
+}

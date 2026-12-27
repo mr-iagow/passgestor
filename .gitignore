@@ -1,0 +1,26 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Saída do gomobile (gerada por scripts/build-core.ps1)
+app/libs/core.aar
+app/libs/core-sources.jar
+
+# Nunca versionar chaves ou assinaturas
+*.asc
+*.jks
+*.keystore
+keystore.properties
+*.pem
+*.key
+*.gpg
+*.p12
+*.pfx
+.env*

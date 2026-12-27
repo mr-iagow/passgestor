@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vale só para o tráfego Java/Kotlin do app (hoje nenhum). O tráfego com o Passbolt sai do
+     núcleo Go, que ignora este arquivo: lá o HTTPS é imposto pelo app (LoginViewModel) e pelo núcleo,
+     e o Go usa as autoridades do sistema em /system/etc/security/cacerts. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
