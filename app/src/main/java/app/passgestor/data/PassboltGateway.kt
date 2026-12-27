@@ -26,6 +26,24 @@ interface PassboltGateway {
     /** Lista os usuários do servidor (somente leitura). */
     suspend fun listUsers(): List<User>
 
+    /** Usuário logado (avatar, saudação, esconder ações na própria conta). */
+    suspend fun me(): User
+
+    /** Grupos com membros e gerentes (somente leitura). */
+    suspend fun listGroups(): List<Group>
+
+    /**
+     * Saúde do servidor. Lança [ErrorKind.HEALTH_UNAVAILABLE] quando o servidor não
+     * permite ou o formato não dá para avaliar: a tela mostra "indisponível".
+     */
+    suspend fun healthCheck(): Health
+
+    /**
+     * Esvazia o registro de chamadas do núcleo (JSON `[CallEntry]`, docs/CONTRATO.md 5.5).
+     * Chamar depois de cada operação, inclusive em erro, e gravar no `CallLog`.
+     */
+    fun drainCalls(): String
+
     /** Encerra a sessão no servidor, se houver, e descarta tudo da memória. */
     suspend fun logout()
 

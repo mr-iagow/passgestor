@@ -11,7 +11,7 @@
 
     <!-- Configurar este aparelho -->
     <string name="setup_title">Configurar este aparelho</string>
-    <string name="setup_subtitle">Nesta versão a chave fica só na memória e some ao fechar o app.</string>
+    <string name="setup_subtitle">Sua chave fica cifrada somente neste celular.</string>
     <string name="setup_server_label">Servidor</string>
     <string name="setup_server_placeholder">https://pass.empresa.com</string>
     <string name="setup_key_label">Chave privada</string>
@@ -27,13 +27,15 @@
     <string name="key_error_too_large">O arquivo é grande demais para ser uma chave (limite de 64 KiB).</string>
     <string name="key_error_not_private">O arquivo não contém uma chave privada PGP. Exporte a chave privada no Passbolt.</string>
     <string name="key_error_unreadable">Não foi possível ler o arquivo. Escolha de novo.</string>
-    <string name="notice_session_expired">Sua sessão expirou. Escolha a chave e informe a passphrase para entrar de novo.</string>
-    <string name="notice_logged_out">Você saiu. A chave e a passphrase foram apagadas da memória.</string>
+    <string name="notice_session_expired">Sua sessão expirou. Importe a chave de novo para entrar.</string>
+    <string name="notice_logged_out">Você saiu. A chave guardada e o registro de chamadas foram apagados deste aparelho.</string>
+    <string name="notice_locked">O app foi bloqueado e a sessão foi encerrada. Como a chave não foi guardada, importe de novo para entrar.</string>
+    <string name="notice_biometric_changed">A biometria do aparelho mudou. Por segurança, a chave guardada foi apagada. Importe a chave de novo.</string>
 
     <!-- Conferir servidor -->
     <string name="confirm_title">Conferir o servidor</string>
     <string name="confirm_subtitle">Impressão digital da chave de %1$s:</string>
-    <string name="confirm_question">Confere com a impressão digital da chave do servidor mostrada no Passbolt? Se for diferente, não continue.</string>
+    <string name="confirm_question">Confere com a impressão digital da chave do servidor mostrada no Passbolt? Confira com o administrador do Passbolt. Se for diferente, não continue.</string>
     <string name="confirm_ok">Confere, entrar</string>
 
     <!-- MFA -->
@@ -42,6 +44,46 @@
     <string name="mfa_label">Código</string>
     <string name="mfa_placeholder">000000</string>
     <string name="mfa_confirm">Confirmar</string>
+
+    <!-- Ativar biometria (primeiro acesso) -->
+    <string name="bio_title">Ativar biometria</string>
+    <string name="bio_text">Use sua digital ou rosto para entrar nas próximas vezes, sem digitar a passphrase.</string>
+    <string name="bio_enable">Ativar biometria</string>
+    <string name="bio_not_now">Agora não</string>
+    <string name="bio_continue">Continuar</string>
+    <string name="bio_none_enrolled">Nenhuma digital ou rosto cadastrado no Android. Sem isso o app não guarda a chave e você vai precisar importar o arquivo de novo da próxima vez.</string>
+    <string name="bio_unavailable">Este aparelho não tem biometria forte disponível. Sem isso o app não guarda a chave e você vai precisar importar o arquivo de novo da próxima vez.</string>
+    <string name="bio_cancelled">Biometria cancelada.</string>
+    <string name="bio_failed">Biometria não reconhecida. Tente de novo ou toque em Agora não.</string>
+    <string name="bio_error">Não foi possível guardar a chave.</string>
+    <string name="bio_saved_title">Chave guardada</string>
+    <string name="bio_saved_text">Chave guardada. Agora apague o arquivo %1$s de onde ele veio (Downloads, por exemplo).</string>
+    <string name="bio_saved_text_unnamed">Chave guardada. Agora apague o arquivo da chave de onde ele veio (Downloads, por exemplo).</string>
+    <string name="bio_saved_ok">Entendi</string>
+
+    <!-- Desbloqueio -->
+    <string name="unlock_tagline">Gestão de usuários para Passbolt</string>
+    <string name="unlock_server_label">Servidor</string>
+    <string name="unlock_account_unnamed">Conta guardada neste aparelho</string>
+    <string name="unlock_biometric">Entrar com biometria</string>
+    <string name="unlock_use_passphrase">Usar passphrase</string>
+    <string name="unlock_no_biometric">Nenhuma biometria disponível no aparelho.</string>
+    <string name="unlock_enter">Entrar</string>
+    <string name="unlock_too_many">Muitas tentativas de biometria. Digite a passphrase.</string>
+    <string name="unlock_session_expired">Sessão expirada. Desbloqueie de novo.</string>
+    <string name="unlock_bad_passphrase">Passphrase incorreta.</string>
+    <string name="unlock_vault_error">Não foi possível abrir a chave guardada.</string>
+    <string name="unlock_auth_refused">O servidor recusou a conta (suspensa, removida ou chave trocada).</string>
+    <string name="unlock_not_admin">Esta conta não é mais administradora do Passbolt.</string>
+    <string name="unlock_wipe">Sair e apagar chave</string>
+    <string name="unlock_wipe_title">Sair deste aparelho?</string>
+    <string name="unlock_wipe_text">A sessão termina e a chave é apagada. O registro de chamadas à API deste aparelho também será apagado. Para voltar, importe a chave de novo.</string>
+    <string name="unlock_wipe_confirm">Sair e apagar</string>
+    <string name="unlock_signing_out">Saindo</string>
+    <string name="server_changed_title">A chave do servidor mudou</string>
+    <string name="server_changed_text">Pode ser uma troca legítima no servidor ou um ataque. Confirme com o administrador do Passbolt antes de continuar.</string>
+    <string name="server_changed_stored">Guardada neste aparelho</string>
+    <string name="server_changed_received">Recebida agora</string>
 
     <!-- Servidor inacessível -->
     <string name="unreachable_title">Servidor inacessível</string>
@@ -82,6 +124,7 @@
     <string name="error_session_expired">Sua sessão expirou. Entre de novo.</string>
     <string name="error_unreachable">Servidor inacessível. Verifique a VPN da empresa.</string>
     <string name="error_certificate">O certificado do servidor é inválido. Por segurança, o app não continua. Avise o responsável pelo servidor.</string>
+    <string name="error_health_unavailable">Saúde do servidor indisponível</string>
     <string name="error_not_allowed">Operação não permitida: %1$s</string>
     <string name="error_unknown">Erro do servidor: %1$s</string>
     <string name="error_unknown_empty">Erro inesperado. Tente de novo.</string>

@@ -104,6 +104,9 @@ data class PassGestorColors(
     val onAvatarContainer: Color,
     /** Contorno de cartões e campos lisos. */
     val line: Color,
+    /** Marca do app (fundo do logo), igual nos dois modos. */
+    val brand: Color,
+    val onBrand: Color,
 )
 
 internal val LightExtraColors = PassGestorColors(
@@ -120,6 +123,8 @@ internal val LightExtraColors = PassGestorColors(
     avatarContainer = Color(0xFFEAEEF6),
     onAvatarContainer = Navy,
     line = Color(0xFFD9DDE5),
+    brand = Color(0xFFA30D22),
+    onBrand = White, // 7,6:1
 )
 
 internal val DarkExtraColors = PassGestorColors(
@@ -136,4 +141,6 @@ internal val DarkExtraColors = PassGestorColors(
     avatarContainer = Color(0xFF232C45),
     onAvatarContainer = Color(0xFFEEF1F7),
     line = Color(0xFF2C3651),
+    brand = Color(0xFFA30D22),
+    onBrand = White,
 )

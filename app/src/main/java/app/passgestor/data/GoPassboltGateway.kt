@@ -2,12 +2,15 @@ package app.passgestor.data
 
 import app.passgestor.core.Core
 import app.passgestor.core.Session
+import app.passgestor.security.CallLog
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -22,16 +25,24 @@ import kotlinx.coroutines.withContext
  * - Toda [Session] descartada (sonda, tentativa que falhou ou foi cancelada, sessão
  *   encerrada) recebe `close()`, que solta a chave sem rede; sempre sob o [Mutex],
  *   porque o núcleo não aceita `close()` junto com outra chamada da mesma sessão.
- * - Nada é registrado em log.
+ * - Depois de toda operação (sucesso ou erro) esvazia o registro de chamadas do núcleo
+ *   ([Core.drainCalls]) e grava no [callLog] em segundo plano; falha do registro nunca
+ *   chega a quem chamou (docs/CONTRATO.md 5.5).
+ * - Nada é registrado em log do Android.
  */
 class GoPassboltGateway(
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val callLog: CallLog? = null,
 ) : PassboltGateway {
 
     private val mutex = Mutex()
 
     /** Fecha em segundo plano as sessões descartadas por [clear], que não pode suspender. */
     private val closer = CoroutineScope(SupervisorJob() + io)
+
+    /** Grava o registro de chamadas sem segurar a resposta; uma gravação por vez, em ordem. */
+    private val recorder = CoroutineScope(SupervisorJob() + io)
+    private val recordMutex = Mutex()
 
     /**
      * Protege os campos abaixo e a [generation] juntos: "conferir geração + gravar"
@@ -111,10 +122,32 @@ class GoPassboltGateway(
     }
 
     override suspend fun listUsers(): List<User> =
+        call { parseUsers(current().listUsers()) }
+
+    override suspend fun me(): User =
         call {
-            val current = session ?: throw CoreException(ErrorKind.SESSION_EXPIRED, "faça login")
-            parseUsers(current.listUsers())
+            // me() devolve um objeto User; o parser lê listas.
+            parseUsers("[${current().me()}]").firstOrNull()
+                ?: throw CoreException(ErrorKind.UNKNOWN, "resposta vazia")
         }
+
+    override suspend fun listGroups(): List<Group> =
+        call { parseGroups(current().listGroups()) }
+
+    override suspend fun healthCheck(): Health =
+        call { parseHealth(current().healthCheck()) }
+
+    /** Esvazia o buffer do núcleo. Nunca lança: em falha devolve lista vazia. */
+    override fun drainCalls(): String =
+        runCatching { Core.drainCalls() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "[]"
+
+    /**
+     * Espera as gravações do registro já iniciadas (antes de apagar o registro no logoff,
+     * para a chamada de logout não reaparecer depois do `clear()`).
+     */
+    suspend fun awaitCallLog() {
+        recorder.coroutineContext.job.children.toList().joinAll()
+    }
 
     /** Descarta tudo da memória e encerra a sessão no servidor. Nunca lança: falha de rede é ignorada. */
     override suspend fun logout() {
@@ -133,6 +166,7 @@ class GoPassboltGateway(
                         // A sessão expira sozinha no servidor; localmente já foi descartada.
                     } finally {
                         closeQuietly(current)
+                        record()
                     }
                 }
             }
@@ -160,6 +194,22 @@ class GoPassboltGateway(
         runCatching { s.close() }
     }
 
+    private fun current(): Session =
+        session ?: throw CoreException(ErrorKind.SESSION_EXPIRED, "faça login")
+
+    /** Esvazia o buffer do núcleo e grava no [callLog] em segundo plano. Nunca lança. */
+    private fun record() {
+        val log = callLog ?: return
+        recorder.launch {
+            runCatching {
+                recordMutex.withLock {
+                    val json = drainCalls()
+                    if (json != "[]") log.append(json)
+                }
+            }
+        }
+    }
+
     private fun cancelled() = CoreException(ErrorKind.SESSION_EXPIRED, "login cancelado")
 
     /** Chamar com [lock]. Devolve a sessão que estava guardada (quem chama fecha). */
@@ -181,6 +231,8 @@ class GoPassboltGateway(
                     throw e
                 } catch (e: Exception) {
                     throw classify(e)
+                } finally {
+                    record()
                 }
             }
         }

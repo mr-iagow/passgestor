@@ -1,6 +1,7 @@
 package app.passgestor.ui.login
 
 import androidx.compose.runtime.Immutable
+import app.passgestor.security.BiometricStatus
 import app.passgestor.ui.UiError
 
 /** Impressão digital em grupos de 4 caracteres, maiúsculos ("ABCD 1234 ..."). */
@@ -14,7 +15,22 @@ enum class KeyFileError { TOO_LARGE, NOT_PRIVATE_KEY, UNREADABLE }
 enum class RetryAction { PREPARE, LOGIN, LOGIN_MFA }
 
 /** Aviso mostrado no Setup ao voltar de uma sessão. */
-enum class LoginNotice { SESSION_EXPIRED, LOGGED_OUT }
+enum class LoginNotice {
+    /** Sessão expirou sem conta guardada (C5). */
+    SESSION_EXPIRED,
+
+    /** "Sair e apagar chave": cofre e registro apagados. */
+    LOGGED_OUT,
+
+    /** Bloqueio automático sem conta guardada (biometria não ativada). */
+    LOCKED,
+
+    /** A biometria do aparelho mudou e o cofre foi apagado. */
+    BIOMETRIC_CHANGED,
+}
+
+/** Resultado de "Ativar biometria" que fica na tela. */
+enum class BiometricMessage { CANCELLED, FAILED, ERROR }
 
 /** Etapas do fluxo de entrada. */
 sealed interface LoginStep {
@@ -30,9 +46,22 @@ sealed interface LoginStep {
     /** Servidor inacessível (VPN desligada ou timeout). */
     data class Unreachable(val retry: RetryAction, val fingerprint: String?) : LoginStep
 
+    /**
+     * Login feito no primeiro acesso: oferecer guardar a chave no cofre. A sessão já está
+     * aberta. Com [status] diferente de `AVAILABLE` só existe "Continuar".
+     */
+    data class EnableBiometric(val status: BiometricStatus, val message: BiometricMessage? = null) : LoginStep
+
+    /** Chave guardada: lembrete de apagar o arquivo [keyFileName] (null se o seletor não informou). */
+    data class KeySaved(val keyFileName: String?) : LoginStep
+
     /** Login feito. [sessionId] muda a cada login. */
     data class LoggedIn(val host: String, val sessionId: Long) : LoginStep
 }
+
+/** Etapas em que a sessão já está aberta no gateway (o bloqueio encerra). */
+val LoginStep.hasOpenSession: Boolean
+    get() = this is LoginStep.EnableBiometric || this is LoginStep.KeySaved
 
 @Immutable
 data class LoginUiState(

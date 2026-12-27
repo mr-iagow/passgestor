@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Vale só para o tráfego Java/Kotlin do app (hoje nenhum). O tráfego com o Passbolt sai do
-     núcleo Go, que ignora este arquivo: lá o HTTPS é imposto pelo app (LoginViewModel) e pelo núcleo,
-     e o Go usa as autoridades do sistema em /system/etc/security/cacerts. -->
+     núcleo Go, que ignora este arquivo: o HTTPS é imposto pelo app (LoginViewModel) e pelo núcleo,
+     e o núcleo confia só nas autoridades do sistema (core/roots.go: /apex/com.android.conscrypt/cacerts
+     no Android 14+, senão /system/etc/security/cacerts), nunca nas instaladas pelo usuário. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>

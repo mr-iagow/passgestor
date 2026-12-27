@@ -24,17 +24,17 @@ fun parseUsers(json: String): List<User> {
     return List(arr.length()) { i ->
         val o = arr.getJSONObject(i)
         User(
-            id = o.optString("id"),
-            email = o.optString("email"),
-            firstName = o.optString("firstName"),
-            lastName = o.optString("lastName"),
-            role = o.optString("role"),
-            status = when (o.optString("status")) {
+            id = o.str("id"),
+            email = o.str("email"),
+            firstName = o.str("firstName"),
+            lastName = o.str("lastName"),
+            role = o.str("role"),
+            status = when (o.str("status")) {
                 "suspended" -> UserStatus.SUSPENDED
                 "pending" -> UserStatus.PENDING
                 else -> UserStatus.ACTIVE
             },
-            lastLogin = o.optString("lastLogin"),
+            lastLogin = o.str("lastLogin"),
         )
     }
 }

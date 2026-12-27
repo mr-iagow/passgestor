@@ -1,9 +1,9 @@
 package app.passgestor.ui.login
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +59,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.passgestor.R
 import app.passgestor.data.ErrorKind
+import app.passgestor.security.BiometricStatus
 import app.passgestor.security.KeyFileReader
 import app.passgestor.ui.UiError
 import app.passgestor.ui.components.CreditsFooter
@@ -77,31 +80,61 @@ import app.passgestor.ui.title
 
 private val KeyMimeTypes = arrayOf("application/pgp-keys", "application/octet-stream", "text/plain", "*/*")
 
-/** Telas antes do login, ligadas ao [LoginViewModel]. */
+/**
+ * Telas do primeiro acesso, ligadas ao [LoginViewModel].
+ *
+ * @param onExpectExternal chamado antes de sair do app de propósito (seletor de arquivos,
+ *   autenticador do MFA): `AutoLock.expectExternal()`.
+ */
 @Composable
-fun LoginFlow(viewModel: LoginViewModel, modifier: Modifier = Modifier) {
+fun LoginFlow(
+    viewModel: LoginViewModel,
+    modifier: Modifier = Modifier,
+    onExpectExternal: () -> Unit = {},
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.onKeyFileChosen { KeyFileReader.read(resolver, uri) }
     }
 
-    // Campo seguro (sem copiar, sem revelar). Não usa rememberSaveable: nada vai para o Bundle.
-    val passphraseField = remember { TextFieldState(state.passphrase) }
+    // Campo seguro (sem copiar, sem revelar), guardado no ViewModel para ser apagado mesmo
+    // com a tela em segundo plano. Nada vai para o Bundle.
+    val passphraseField = remember(viewModel) { viewModel.passphraseField() }
     LaunchedEffect(passphraseField) {
         snapshotFlow { passphraseField.text.toString() }.collect(viewModel::onPassphraseChange)
     }
+    // O ViewModel apagou a passphrase (login feito, sessão encerrada): o campo também.
+    val passphraseCleared = state.passphrase.isEmpty()
+    LaunchedEffect(passphraseCleared) {
+        if (passphraseCleared && passphraseField.text.isNotEmpty()) passphraseField.clearText()
+    }
 
-    BackHandler(enabled = state.step !is LoginStep.Setup) { viewModel.onBackToSetup() }
-    StatusBarIcons(lightIcons = isSystemInDarkTheme())
+    val step = state.step
+    val onMfa = step is LoginStep.Mfa
+    LaunchedEffect(onMfa) { if (onMfa) onExpectExternal() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onAppStopped(SystemClock.elapsedRealtime()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onAppStarted(SystemClock.elapsedRealtime()) }
+
+    BackHandler(enabled = step !is LoginStep.Setup) {
+        when (step) {
+            is LoginStep.EnableBiometric -> viewModel.onBackFromBiometric()
+            is LoginStep.KeySaved -> viewModel.onKeySavedAck()
+            else -> viewModel.onBackToSetup()
+        }
+    }
+    StatusBarIcons(lightIcons = MaterialTheme.colorScheme.background.luminance() < 0.5f)
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = modifier.fillMaxSize()) {
-        when (val step = state.step) {
+        when (step) {
             LoginStep.Setup, is LoginStep.LoggedIn -> SetupScreen(
                 state = state,
                 onServerUrlChange = viewModel::onServerUrlChange,
                 passphrase = passphraseField,
-                onPickKey = { picker.launch(KeyMimeTypes) },
+                onPickKey = {
+                    onExpectExternal()
+                    picker.launch(KeyMimeTypes)
+                },
                 onVerify = viewModel::onVerify,
             )
             is LoginStep.ConfirmServer -> ConfirmServerScreen(
@@ -124,6 +157,17 @@ fun LoginFlow(viewModel: LoginViewModel, modifier: Modifier = Modifier) {
                 loading = state.loading,
                 onRetry = viewModel::onRetry,
                 onBack = viewModel::onBackToSetup,
+            )
+            is LoginStep.EnableBiometric -> EnableBiometricScreen(
+                status = step.status,
+                message = step.message,
+                loading = state.loading,
+                onEnable = viewModel::onEnableBiometric,
+                onSkip = viewModel::onSkipBiometric,
+            )
+            is LoginStep.KeySaved -> KeySavedScreen(
+                keyFileName = step.keyFileName,
+                onAck = viewModel::onKeySavedAck,
             )
         }
     }
@@ -169,9 +213,14 @@ fun SetupScreen(
                     when (notice) {
                         LoginNotice.SESSION_EXPIRED -> R.string.notice_session_expired
                         LoginNotice.LOGGED_OUT -> R.string.notice_logged_out
+                        LoginNotice.LOCKED -> R.string.notice_locked
+                        LoginNotice.BIOMETRIC_CHANGED -> R.string.notice_biometric_changed
                     },
                 ),
-                tone = if (notice == LoginNotice.SESSION_EXPIRED) MessageTone.ERROR else MessageTone.INFO,
+                tone = when (notice) {
+                    LoginNotice.SESSION_EXPIRED, LoginNotice.BIOMETRIC_CHANGED -> MessageTone.ERROR
+                    LoginNotice.LOGGED_OUT, LoginNotice.LOCKED -> MessageTone.INFO
+                },
             )
             Spacer(Modifier.height(16.dp))
         }
@@ -422,6 +471,81 @@ fun UnreachableScreen(
     }
 }
 
+/** "Ativar biometria" depois do primeiro login (F2-04). */
+@Composable
+fun EnableBiometricScreen(
+    status: BiometricStatus,
+    message: BiometricMessage?,
+    loading: Boolean,
+    onEnable: () -> Unit,
+    onSkip: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .screenPadding(),
+    ) {
+        Spacer(Modifier.height(32.dp))
+        ScreenTitle(stringResource(R.string.bio_title), stringResource(R.string.bio_text))
+        Spacer(Modifier.height(20.dp))
+        if (status != BiometricStatus.AVAILABLE) {
+            MessageCard(
+                text = stringResource(
+                    if (status == BiometricStatus.NONE_ENROLLED) R.string.bio_none_enrolled else R.string.bio_unavailable,
+                ),
+                tone = MessageTone.INFO,
+            )
+            Spacer(Modifier.height(20.dp))
+            PrimaryButton(stringResource(R.string.bio_continue), onSkip)
+            return@Column
+        }
+        message?.let {
+            MessageCard(
+                text = stringResource(
+                    when (it) {
+                        BiometricMessage.CANCELLED -> R.string.bio_cancelled
+                        BiometricMessage.FAILED -> R.string.bio_failed
+                        BiometricMessage.ERROR -> R.string.bio_error
+                    },
+                ),
+                tone = if (it == BiometricMessage.CANCELLED) MessageTone.INFO else MessageTone.ERROR,
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+        PrimaryButton(stringResource(R.string.bio_enable), onEnable, loading = loading)
+        Spacer(Modifier.height(12.dp))
+        SecondaryButton(stringResource(R.string.bio_not_now), onSkip, enabled = !loading)
+    }
+}
+
+/** Lembrete de apagar o arquivo da chave depois de guardá-la. */
+@Composable
+fun KeySavedScreen(
+    keyFileName: String?,
+    onAck: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .screenPadding(),
+    ) {
+        Spacer(Modifier.height(32.dp))
+        ScreenTitle(stringResource(R.string.bio_saved_title), null)
+        Spacer(Modifier.height(16.dp))
+        MessageCard(
+            text = keyFileName?.let { stringResource(R.string.bio_saved_text, it) }
+                ?: stringResource(R.string.bio_saved_text_unnamed),
+            tone = MessageTone.INFO,
+        )
+        Spacer(Modifier.height(20.dp))
+        PrimaryButton(stringResource(R.string.bio_saved_ok), onAck)
+    }
+}
+
 // ---- Previews (dados falsos) ----
 
 @Composable
@@ -489,4 +613,32 @@ private fun MfaPreview() = PreviewSurface {
 @Composable
 private fun UnreachablePreview() = PreviewSurface {
     UnreachableScreen(loading = false, onRetry = {}, onBack = {})
+}
+
+@ThemePreviews
+@Composable
+private fun EnableBiometricPreview() = PreviewSurface {
+    EnableBiometricScreen(
+        status = BiometricStatus.AVAILABLE,
+        message = BiometricMessage.CANCELLED,
+        loading = false,
+        onEnable = {}, onSkip = {},
+    )
+}
+
+@ThemePreviews
+@Composable
+private fun EnableBiometricNoneEnrolledPreview() = PreviewSurface {
+    EnableBiometricScreen(
+        status = BiometricStatus.NONE_ENROLLED,
+        message = null,
+        loading = false,
+        onEnable = {}, onSkip = {},
+    )
+}
+
+@ThemePreviews
+@Composable
+private fun KeySavedPreview() = PreviewSurface {
+    KeySavedScreen(keyFileName = "ana.souza-private.asc", onAck = {})
 }

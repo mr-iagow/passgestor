@@ -2,6 +2,10 @@ package app.passgestor.fakes
 
 import app.passgestor.data.CoreException
 import app.passgestor.data.ErrorKind
+import app.passgestor.data.Group
+import app.passgestor.data.GroupMember
+import app.passgestor.data.Health
+import app.passgestor.data.HealthLevel
 import app.passgestor.data.PassboltGateway
 import app.passgestor.data.User
 import app.passgestor.data.UserStatus
@@ -23,7 +27,9 @@ import kotlin.coroutines.cancellation.CancellationException
  * como o contrato exige do gateway real; [CancellationException] passa direto.
  *
  * Por padrão ([strict] = true) imita a ordem do gateway real: [login] sem [prepare]
- * e [listUsers] sem [login] lançam `SESSION_EXPIRED`.
+ * e [listUsers], [me], [listGroups] e [healthCheck] sem [login] lançam `SESSION_EXPIRED`.
+ *
+ * [drainCalls] devolve e esvazia [pendingCalls] (JSON `[CallEntry]`, contrato 5.5).
  */
 class FakePassboltGateway : PassboltGateway {
 
@@ -35,11 +41,32 @@ class FakePassboltGateway : PassboltGateway {
     /** Lista devolvida por [listUsers]. */
     var users: List<User> = emptyList()
 
+    /** Usuário devolvido por [me]. */
+    var meUser: User = user("ana@example.com", "Ana", "Souza", role = "admin")
+
+    /** Lista devolvida por [listGroups]. */
+    var groups: List<Group> = emptyList()
+
+    /** Saúde devolvida por [healthCheck]. */
+    var health: Health = healthOf()
+
+    /**
+     * JSON devolvido pelo próximo [drainCalls] (depois volta a "[]", como o núcleo que
+     * esvazia o buffer). Ex.: `fake.pendingCalls = callsJson(callJson("GET", "/users.json"))`.
+     */
+    var pendingCalls: String = "[]"
+
     /** Erro fixo de cada chamada (null = sucesso). */
     var prepareError: Throwable? = null
     var loginError: Throwable? = null
     var listUsersError: Throwable? = null
+    var meError: Throwable? = null
+    var listGroupsError: Throwable? = null
+    var healthCheckError: Throwable? = null
     var logoutError: Throwable? = null
+
+    /** Se definido, [drainCalls] lança este erro (sem passar por [classify]: não é suspensa). */
+    var drainCallsError: RuntimeException? = null
 
     /**
      * Resultados de [login] em ordem, um por chamada (null = sucesso). Quando a fila
@@ -52,6 +79,15 @@ class FakePassboltGateway : PassboltGateway {
 
     /** Resultados de [prepare] em ordem: `Result.success(fp)` ou `Result.failure(erro)`. */
     val prepareResults: ArrayDeque<Result<String>> = ArrayDeque()
+
+    /** Resultados de [me] em ordem; esvaziada, vale [meError] ou [meUser]. */
+    val meResults: ArrayDeque<Result<User>> = ArrayDeque()
+
+    /** Resultados de [listGroups] em ordem; esvaziada, vale [listGroupsError] ou [groups]. */
+    val listGroupsResults: ArrayDeque<Result<List<Group>>> = ArrayDeque()
+
+    /** Resultados de [healthCheck] em ordem; esvaziada, vale [healthCheckError] ou [health]. */
+    val healthCheckResults: ArrayDeque<Result<Health>> = ArrayDeque()
 
     /**
      * Se definido, toda chamada suspensa espera este portão antes de responder:
@@ -70,6 +106,14 @@ class FakePassboltGateway : PassboltGateway {
     var loginCalls = 0
         private set
     var listUsersCalls = 0
+        private set
+    var meCalls = 0
+        private set
+    var listGroupsCalls = 0
+        private set
+    var healthCheckCalls = 0
+        private set
+    var drainCallsCalls = 0
         private set
     var logoutCalls = 0
         private set
@@ -93,7 +137,10 @@ class FakePassboltGateway : PassboltGateway {
     var loggedIn = false
         private set
 
-    /** Chamadas na ordem em que chegaram: "prepare", "login", "listUsers", "logout", "clear". */
+    /**
+     * Chamadas na ordem em que chegaram: "prepare", "login", "listUsers", "me", "listGroups",
+     * "healthCheck", "drainCalls", "logout", "clear".
+     */
     val calls = mutableListOf<String>()
 
     data class PrepareArgs(val serverUrl: String, val privateKey: String, val passphrase: String) {
@@ -144,6 +191,52 @@ class FakePassboltGateway : PassboltGateway {
         }
     }
 
+    override suspend fun me(): User {
+        meCalls++
+        calls += "me"
+        awaitGate()
+        if (strict && !loggedIn) raise(error(ErrorKind.SESSION_EXPIRED, "faça login"))
+        val result = meResults.removeFirstOrNull()
+        return when {
+            result != null -> result.getOrElse { raise(it) }
+            meError != null -> raise(meError!!)
+            else -> meUser
+        }
+    }
+
+    override suspend fun listGroups(): List<Group> {
+        listGroupsCalls++
+        calls += "listGroups"
+        awaitGate()
+        if (strict && !loggedIn) raise(error(ErrorKind.SESSION_EXPIRED, "faça login"))
+        val result = listGroupsResults.removeFirstOrNull()
+        return when {
+            result != null -> result.getOrElse { raise(it) }
+            listGroupsError != null -> raise(listGroupsError!!)
+            else -> groups
+        }
+    }
+
+    override suspend fun healthCheck(): Health {
+        healthCheckCalls++
+        calls += "healthCheck"
+        awaitGate()
+        if (strict && !loggedIn) raise(error(ErrorKind.SESSION_EXPIRED, "faça login"))
+        val result = healthCheckResults.removeFirstOrNull()
+        return when {
+            result != null -> result.getOrElse { raise(it) }
+            healthCheckError != null -> raise(healthCheckError!!)
+            else -> health
+        }
+    }
+
+    override fun drainCalls(): String {
+        drainCallsCalls++
+        calls += "drainCalls"
+        drainCallsError?.let { throw it }
+        return pendingCalls.also { pendingCalls = "[]" }
+    }
+
     override suspend fun logout() {
         logoutCalls++
         calls += "logout"
@@ -165,6 +258,7 @@ class FakePassboltGateway : PassboltGateway {
     /** Zera contadores e registros; mantém respostas configuradas e o estado prepared/loggedIn. */
     fun resetCounters() {
         prepareCalls = 0; loginCalls = 0; listUsersCalls = 0; logoutCalls = 0; clearCalls = 0
+        meCalls = 0; listGroupsCalls = 0; healthCheckCalls = 0; drainCallsCalls = 0
         prepareArgs.clear(); fingerprintsReceived.clear(); totpsReceived.clear(); calls.clear()
     }
 
@@ -196,6 +290,33 @@ class FakePassboltGateway : PassboltGateway {
             lastLogin: String = "",
             id: String = "id-" + email.substringBefore('@'),
         ) = User(id, email, firstName, lastName, role, status, lastLogin)
+
+        fun group(name: String, vararg members: GroupMember, id: String = "grp-" + name.lowercase().replace(' ', '-')) =
+            Group(id, name, members.toList())
+
+        fun member(userId: String, manager: Boolean = false) = GroupMember(userId, manager)
+
+        fun healthOf(
+            application: HealthLevel = HealthLevel.OK,
+            database: HealthLevel = HealthLevel.OK,
+            gpg: HealthLevel = HealthLevel.OK,
+            ssl: HealthLevel = HealthLevel.OK,
+            smtp: HealthLevel = HealthLevel.OK,
+            checkedAt: String = "2026-12-27T10:00:00Z",
+            details: Map<String, String> = emptyMap(),
+        ) = Health(application, database, gpg, ssl, smtp, checkedAt, details)
+
+        /** Uma entrada `CallEntry` em JSON (contrato 5.5). */
+        fun callJson(
+            method: String = "GET",
+            path: String = "/users.json",
+            status: Int = 200,
+            durationMs: Long = 182,
+            outcome: String = "ok",
+            at: String = "2026-12-27T10:00:00.123Z",
+        ) = """{"at":"$at","method":"$method","path":"$path","status":$status,"durationMs":$durationMs,"outcome":"$outcome"}"""
+
+        fun callsJson(vararg entries: String) = entries.joinToString(",", "[", "]")
 
         /** Conjunto fictício variado: admin, user, pendente, suspenso, sem nome. */
         fun sampleUsers(): List<User> = listOf(

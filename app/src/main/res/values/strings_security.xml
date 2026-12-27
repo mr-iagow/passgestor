@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos do BiometricPrompt (dono: dev-seguranca-app). -->
+<resources>
+    <string name="security_unlock_title">Desbloquear o PassGestor</string>
+    <string name="security_unlock_subtitle">Use sua biometria para liberar a chave guardada neste aparelho</string>
+    <string name="security_unlock_negative">Usar passphrase</string>
+
+    <string name="security_save_title">Ativar biometria</string>
+    <string name="security_save_subtitle">Confirme sua biometria para guardar a chave cifrada neste aparelho</string>
+    <string name="security_save_negative">Cancelar</string>
+</resources>

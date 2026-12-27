@@ -33,6 +33,7 @@ const (
 	codeNoSession   = "NO_SESSION"
 	codeRole        = "UNKNOWN_ROLE"
 	codeInput       = "INVALID_INPUT"
+	codeHealth      = "HEALTH_UNAVAILABLE"
 )
 
 const timeout = 30 * time.Second
@@ -60,7 +61,7 @@ func NewSession(serverURL, privateKey, passphrase string) (*Session, error) {
 	if strings.TrimSpace(privateKey) == "" {
 		return nil, fail(codeKey, "chave ou passphrase incorreta")
 	}
-	c, err := api.NewClient(&http.Client{Timeout: timeout}, "PassGestor/0.1", u.String(), privateKey, passphrase)
+	c, err := api.NewClient(&http.Client{Timeout: timeout, Transport: &callRecorder{next: baseTransport()}}, "PassGestor/0.1", u.String(), privateKey, passphrase)
 	if err != nil {
 		return nil, fail(codeKey, "chave ou passphrase incorreta")
 	}

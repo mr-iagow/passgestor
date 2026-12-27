@@ -37,6 +37,7 @@ fun UiError.message(): String = when (kind) {
     ErrorKind.SESSION_EXPIRED -> stringResource(R.string.error_session_expired)
     ErrorKind.UNREACHABLE -> stringResource(R.string.error_unreachable)
     ErrorKind.CERTIFICATE -> stringResource(R.string.error_certificate)
+    ErrorKind.HEALTH_UNAVAILABLE -> stringResource(R.string.error_health_unavailable)
     ErrorKind.READ_ONLY,
     ErrorKind.SELF_ACTION,
     ErrorKind.LAST_ADMIN,

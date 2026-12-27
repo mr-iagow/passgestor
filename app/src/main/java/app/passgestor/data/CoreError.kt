@@ -16,6 +16,9 @@ enum class ErrorKind {
     UNKNOWN_ROLE,
     INVALID_INPUT,
 
+    /** healthCheck() recusado ou em formato desconhecido: mostrar "indisponível". */
+    HEALTH_UNAVAILABLE,
+
     /** Sem sessão ou sessão expirada: volta ao Login. */
     SESSION_EXPIRED,
 
@@ -50,6 +53,7 @@ private val coded = mapOf(
     "UNKNOWN_ROLE" to ErrorKind.UNKNOWN_ROLE,
     "INVALID_INPUT" to ErrorKind.INVALID_INPUT,
     "NO_SESSION" to ErrorKind.SESSION_EXPIRED,
+    "HEALTH_UNAVAILABLE" to ErrorKind.HEALTH_UNAVAILABLE,
 )
 
 private val unreachableHints = listOf(

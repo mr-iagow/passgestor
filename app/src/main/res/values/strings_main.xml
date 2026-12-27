@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos da área logada (dono: dev-android B, docs/CONTRATO.md 5.6). -->
+<resources>
+    <!-- Navegação -->
+    <string name="main_tab_dashboard">Painel</string>
+    <string name="main_tab_users">Usuários</string>
+    <string name="main_tab_actions">Ações</string>
+    <string name="main_tab_groups">Grupos</string>
+    <string name="main_tab_activity">Atividade</string>
+    <string name="main_title_actions">Central de ações</string>
+    <string name="main_title_user">Usuário</string>
+    <string name="main_title_group">Grupo %1$s</string>
+    <string name="main_title_health">Saúde do servidor</string>
+    <string name="main_title_settings">Ajustes</string>
+    <string name="main_title_about">Sobre</string>
+    <string name="main_title_call_log">Registro de chamadas à API</string>
+    <string name="main_subtitle">%1$s · conectado</string>
+    <string name="main_subtitle_no_host">conectado</string>
+    <string name="main_open_settings">Abrir ajustes</string>
+    <string name="main_back">Voltar</string>
+    <string name="main_open">Abrir</string>
+    <string name="main_load_failed">Não foi possível carregar os dados.</string>
+    <string name="main_refresh_failed">Não foi possível atualizar.</string>
+    <string name="main_no_value">—</string>
+    <string name="main_unknown_initials">?</string>
+
+    <!-- Painel -->
+    <string name="main_dash_greeting">Olá, %1$s</string>
+    <string name="main_dash_greeting_no_name">Olá</string>
+    <string name="main_dash_count_users">Usuários</string>
+    <string name="main_dash_count_active">Ativos</string>
+    <string name="main_dash_count_pending">Pendentes</string>
+    <string name="main_dash_count_suspended">Suspensos</string>
+    <string name="main_dash_count_desc">%1$s: %2$s</string>
+    <string name="main_dash_section_quick">Ações rápidas</string>
+    <string name="main_dash_quick_pending">Pendentes</string>
+    <string name="main_dash_quick_suspended">Suspensos</string>
+    <string name="main_dash_quick_groups">Grupos</string>
+    <string name="main_dash_quick_all">Todas</string>
+    <string name="main_dash_section_server">Servidor</string>
+    <string name="main_dash_server_ok">Tudo operando</string>
+    <string name="main_dash_server_warn">Requer atenção: %1$s</string>
+    <string name="main_dash_server_fail">Falha em %1$s</string>
+    <string name="main_dash_server_unknown">Sem informação</string>
+    <string name="main_dash_server_checked">Verificado às %1$s</string>
+    <string name="main_dash_server_loading">Verificando o servidor…</string>
+    <string name="main_dash_server_unavailable">Saúde indisponível</string>
+    <string name="main_dash_server_unavailable_text">O servidor não liberou a verificação.</string>
+    <string name="main_dash_section_attention">Precisa de atenção</string>
+    <plurals name="main_dash_attention_invites">
+        <item quantity="one">%1$d convite sem ativação</item>
+        <item quantity="other">%1$d convites sem ativação</item>
+    </plurals>
+    <string name="main_dash_attention_invites_hint">Usuários que ainda não ativaram a conta</string>
+    <string name="main_dash_attention_server">Servidor: %1$s</string>
+    <string name="main_dash_attention_server_hint">Veja os detalhes na saúde do servidor</string>
+    <string name="main_dash_attention_none">Nada precisa de atenção.</string>
+    <string name="main_dash_section_recent">Atividade recente</string>
+    <string name="main_dash_recent_empty">Nenhuma ação feita neste aparelho ainda.</string>
+    <string name="main_dash_users_error">Não foi possível carregar os usuários.</string>
+
+    <!-- Selos -->
+    <string name="main_badge_healthy">Saudável</string>
+    <string name="main_badge_attention">Atenção</string>
+    <string name="main_badge_fail">Falha</string>
+    <string name="main_badge_no_info">Sem informação</string>
+    <string name="main_badge_unavailable">Indisponível</string>
+    <string name="main_badge_review">Revisar</string>
+    <string name="main_badge_view">Ver</string>
+
+    <!-- Saúde do servidor -->
+    <string name="main_health_section">Estado do servidor</string>
+    <string name="main_health_application">Aplicação</string>
+    <string name="main_health_database">Banco de dados</string>
+    <string name="main_health_gpg">Chave GPG do servidor</string>
+    <string name="main_health_ssl">Certificado SSL</string>
+    <string name="main_health_smtp">Envio de e-mail</string>
+    <string name="main_health_level_ok">OK</string>
+    <string name="main_health_level_warn">Atenção</string>
+    <string name="main_health_level_fail">Falha</string>
+    <string name="main_health_level_unknown">Não informado</string>
+    <string name="main_health_text_ok">Sem problemas</string>
+    <string name="main_health_text_warn">Requer atenção</string>
+    <string name="main_health_text_fail">Com falha</string>
+    <string name="main_health_text_unknown">Sem informação do servidor</string>
+    <string name="main_health_text_detail">%1$s · %2$s</string>
+    <string name="main_health_checked">Verificado às %1$s</string>
+    <string name="main_health_check_again">Verificar de novo</string>
+    <string name="main_health_unavailable_title">Saúde indisponível</string>
+    <string name="main_health_unavailable_text">O servidor não liberou esta verificação para a sua conta ou versão.</string>
+    <string name="main_list_separator">, </string>
+
+    <!-- Usuários -->
+    <string name="main_filter_active">Ativos %1$d</string>
+    <string name="main_users_you">Você</string>
+    <string name="main_users_refresh_failed">Não foi possível atualizar a lista.</string>
+
+    <!-- Detalhe do usuário -->
+    <string name="main_detail_meta">%1$s · último acesso %2$s</string>
+    <string name="main_detail_never">%1$s · nunca entrou</string>
+    <string name="main_detail_own">Esta é a sua conta.</string>
+    <string name="main_detail_groups">Grupos</string>
+    <string name="main_detail_no_groups">Não participa de nenhum grupo.</string>
+    <string name="main_detail_groups_error">Não foi possível carregar os grupos.</string>
+    <string name="main_detail_not_found">Usuário não encontrado. Ele pode ter sido removido do servidor.</string>
+    <string name="main_role_manager">Gerente</string>
+    <string name="main_role_member">Membro</string>
+
+    <!-- Grupos -->
+    <plurals name="main_group_members">
+        <item quantity="one">%1$d membro</item>
+        <item quantity="other">%1$d membros</item>
+    </plurals>
+    <plurals name="main_group_managers">
+        <item quantity="one">%1$d gerente</item>
+        <item quantity="other">%1$d gerentes</item>
+    </plurals>
+    <string name="main_group_summary">%1$s · %2$s</string>
+    <string name="main_groups_empty">Nenhum grupo cadastrado.</string>
+    <string name="main_groups_refresh_failed">Não foi possível atualizar os grupos.</string>
+    <string name="main_group_empty">Grupo sem membros.</string>
+    <string name="main_group_unknown_user">Usuário não encontrado</string>
+    <string name="main_group_unknown_id">id %1$s…</string>
+    <string name="main_group_not_found">Grupo não encontrado. Ele pode ter sido removido do servidor.</string>
+
+    <!-- Central de ações -->
+    <string name="main_actions_users">Usuários</string>
+    <string name="main_actions_search">Buscar usuários</string>
+    <string name="main_actions_pending">Convites pendentes</string>
+    <string name="main_actions_suspended">Suspensos</string>
+    <string name="main_actions_admins">Administradores</string>
+    <string name="main_actions_groups">Grupos</string>
+    <string name="main_actions_groups_members">Grupos e membros</string>
+    <string name="main_actions_audit">Auditoria e segurança</string>
+    <string name="main_actions_health">Saúde do servidor</string>
+    <string name="main_actions_activity">Atividade neste aparelho</string>
+    <string name="main_actions_call_log">Registro de chamadas à API</string>
+    <string name="main_actions_lock">Bloquear agora</string>
+    <string name="main_actions_footer">Modo somente leitura. Convidar, editar, suspender e reativar chegam na Fase 3.</string>
+
+    <!-- Atividade -->
+    <string name="main_activity_section">Feito neste aparelho</string>
+    <string name="main_activity_empty_title">Nada registrado ainda.</string>
+    <string name="main_activity_empty_text">O registro das ações feitas neste aparelho começa quando convidar, editar e suspender forem liberados. Ele fica só neste celular, cifrado.</string>
+
+    <!-- Ajustes -->
+    <string name="main_settings_account">Conta</string>
+    <string name="main_settings_account_meta">%1$s · %2$s</string>
+    <string name="main_settings_server">Servidor</string>
+    <string name="main_settings_fingerprint">Impressão digital</string>
+    <string name="main_settings_unknown">Não disponível</string>
+    <string name="main_settings_security">Segurança</string>
+    <string name="main_settings_autolock">Bloqueio automático</string>
+    <plurals name="main_settings_autolock_value">
+        <item quantity="one">Após %1$d minuto</item>
+        <item quantity="other">Após %1$d minutos</item>
+    </plurals>
+    <string name="main_settings_lock_now">Bloquear agora</string>
+    <string name="main_settings_app">Aplicativo</string>
+    <string name="main_settings_appearance">Aparência</string>
+    <string name="main_appearance_system">Sistema</string>
+    <string name="main_appearance_light">Claro</string>
+    <string name="main_appearance_dark">Escuro</string>
+    <string name="main_settings_call_log">Registro de chamadas à API</string>
+    <string name="main_settings_call_log_sub">Últimos %1$d dias</string>
+    <string name="main_settings_about">Sobre o aplicativo</string>
+    <string name="main_settings_sign_out">Sair e apagar chave</string>
+
+    <!-- Sobre -->
+    <string name="main_about_tagline">Gestão de usuários para Passbolt</string>
+    <string name="main_about_version">Versão %1$s</string>
+    <string name="main_about_dev">Desenvolvido por Iago Oliveira</string>
+    <string name="main_about_independent">Projeto independente, sem vínculo com a Passbolt.</string>
+    <string name="main_about_font">Fonte IBM Plex Sans, licença SIL Open Font License 1.1.</string>
+
+    <!-- Sair e apagar chave -->
+    <string name="main_signout_title">Sair deste aparelho?</string>
+    <string name="main_signout_text">A sessão termina e a chave é apagada. O registro de chamadas à API deste aparelho também será apagado. Para voltar, importe a chave de novo.</string>
+    <string name="main_signout_confirm">Sair e apagar</string>
+
+    <!-- Registro de chamadas à API -->
+    <string name="main_calls_intro">Chamadas feitas por este aparelho ao servidor. Guardadas cifradas por %1$d dias. Não inclui dados enviados nem recebidos.</string>
+    <string name="main_calls_filter_all">Todas %1$d</string>
+    <string name="main_calls_filter_errors">Só erros %1$d</string>
+    <string name="main_calls_empty">Nenhuma chamada registrada nos últimos %1$d dias.</string>
+    <string name="main_calls_empty_errors">Nenhum erro nos últimos %1$d dias.</string>
+    <string name="main_calls_clear">Apagar registro</string>
+    <string name="main_calls_clear_title">Apagar registro?</string>
+    <plurals name="main_calls_clear_text">
+        <item quantity="one">Apagar a %1$d entrada do registro? Não dá para desfazer.</item>
+        <item quantity="other">Apagar as %1$d entradas do registro? Não dá para desfazer.</item>
+    </plurals>
+    <string name="main_calls_clear_confirm">Apagar</string>
+    <string name="main_calls_error">Não foi possível ler o registro.</string>
+    <string name="main_calls_outcome_ok">OK</string>
+    <string name="main_calls_outcome_http_error">Erro HTTP</string>
+    <string name="main_calls_outcome_timeout">Tempo esgotado</string>
+    <string name="main_calls_outcome_tls_error">Certificado inválido</string>
+    <string name="main_calls_outcome_network_error">Sem conexão</string>
+    <string name="main_calls_outcome_other">Outro (%1$s)</string>
+    <string name="main_calls_no_status">—</string>
+    <string name="main_calls_duration_ms">%1$s ms</string>
+    <string name="main_calls_duration_s">%1$s s</string>
+    <string name="main_calls_request">%1$s %2$s</string>
+    <string name="main_calls_meta">%1$s · %2$s · %3$s</string>
+</resources>

@@ -26,6 +26,7 @@ class CoreErrorTest {
             "UNKNOWN_ROLE" to ErrorKind.UNKNOWN_ROLE,
             "INVALID_INPUT" to ErrorKind.INVALID_INPUT,
             "NO_SESSION" to ErrorKind.SESSION_EXPIRED,
+            "HEALTH_UNAVAILABLE" to ErrorKind.HEALTH_UNAVAILABLE,
         )
         for ((code, kind) in expected) {
             val original = Exception("$code: texto do núcleo")
@@ -147,5 +148,33 @@ class CoreErrorTest {
             ErrorKind.UNKNOWN,
             kindOf("doing Request: API error (code 404): The user 9b401c2e-0000-4000-8000-000000000001 does not exist"),
         )
+    }
+
+    // ---------------------------------------------------------------- Fase 2 (F2-01 item 5, C5)
+
+    @Test
+    fun healthUnavailableTemCodigoProprio() {
+        val e = classify(Exception("HEALTH_UNAVAILABLE: API error (code 403): Forbidden"))
+        assertEquals(ErrorKind.HEALTH_UNAVAILABLE, e.kind)
+        // O 403 dentro do detalhe não transforma em sessão expirada.
+        assertEquals("API error (code 403): Forbidden", e.detail)
+
+        assertEquals(ErrorKind.HEALTH_UNAVAILABLE, kindOf("HEALTH_UNAVAILABLE: API error (code 404): Not Found"))
+        assertEquals(ErrorKind.HEALTH_UNAVAILABLE, kindOf("HEALTH_UNAVAILABLE:formato desconhecido"))
+    }
+
+    @Test
+    fun forbidden403CruContinuaSessaoExpirada() {
+        listOf(
+            "doing Request: API error (code 403): Forbidden",
+            "403",
+            "forbidden",
+        ).forEach { assertEquals(it, ErrorKind.SESSION_EXPIRED, kindOf(it)) }
+    }
+
+    @Test
+    fun healthUnavailableMinusculoNaoEhCodigo() {
+        // Códigos são sensíveis a maiúsculas; texto qualquer não vira HEALTH_UNAVAILABLE.
+        assertEquals(ErrorKind.UNKNOWN, kindOf("health_unavailable: algo"))
     }
 }
