@@ -7,6 +7,9 @@
     <string name="main_tab_actions">Ações</string>
     <string name="main_tab_groups">Grupos</string>
     <string name="main_tab_activity">Atividade</string>
+    <string name="main_tab_passwords">Senhas</string>
+    <string name="main_tab_codes">Códigos</string>
+    <string name="main_item_unnamed">Item sem nome legível</string>
     <string name="main_title_actions">Central de ações</string>
     <string name="main_title_user">Usuário</string>
     <string name="main_title_group">Grupo %1$s</string>
@@ -39,6 +42,7 @@
     <string name="main_dash_quick_suspended">Suspensos</string>
     <string name="main_dash_quick_groups">Grupos</string>
     <string name="main_dash_quick_all">Todas</string>
+    <string name="main_dash_quick_passwords">Senhas</string>
     <string name="main_dash_section_server">Servidor</string>
     <string name="main_dash_server_ok">Tudo operando</string>
     <string name="main_dash_server_warn">Requer atenção: %1$s</string>
@@ -212,6 +216,11 @@
     <!-- Sobre -->
     <string name="main_about_tagline">Gestão de usuários para Passbolt</string>
     <string name="main_about_version">Versão %1$s</string>
+    <string name="main_about_server_label">Servidor</string>
+    <string name="main_about_server">Passbolt %1$s %2$s</string>
+    <string name="main_about_server_no_edition">Passbolt %1$s</string>
+    <string name="main_about_server_loading">Consultando o servidor…</string>
+    <string name="main_about_server_unavailable">Versão indisponível</string>
     <string name="main_about_dev">Desenvolvido por Iago Oliveira</string>
     <string name="main_about_independent">Projeto independente, sem vínculo com a Passbolt.</string>
     <string name="main_about_font">Fonte IBM Plex Sans, licença SIL Open Font License 1.1.</string>

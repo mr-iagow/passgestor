@@ -659,6 +659,9 @@ Entrega: ver no app as senhas que a conta já vê no Passbolt web e os códigos 
 7. Preenchimento automático: Fase 9, executada logo depois da Fase 5, **só com autorização explícita do usuário** (ele ativa o serviço nas configurações do Android e o app não liga nada sozinho). **OK.**
 8. Fase 5: ler QR code pela câmera, com a permissão pedida só ao tocar "Ler QR"; colar o link `otpauth://` também funciona. **OK.**
 
+### Aceite (27/12/2026)
+**Fase 4 aceita pelo usuário** no celular, com as senhas reais da conta (decisão dele, só leitura, nada alterado no servidor): lista, pastas, busca, filtros, Detalhe, mostrar/ocultar, copiar com limpeza, bloqueio, Sobre e tema validados. TOTP não testado no aparelho porque a conta não tem itens com TOTP; coberto pelo ponta a ponta no Docker 5.10 (códigos iguais a um cálculo RFC 6238 independente nos três algoritmos). Exclusão de item e expiração não testadas no aparelho para não alterar o servidor real; cobertas no Docker.
+
 ### Aceite da fase (no celular do usuário, com o servidor real, só com dados de teste)
 **Pré-requisitos (o usuário prepara no computador, pelo Passbolt web):** (a) uma pasta "PassGestor teste" com itens **fictícios** criados por ele: 1 senha simples; 1 senha com descrição e duas URLs; 1 "senha + TOTP"; 1 "só TOTP" (segredos TOTP de teste, de nenhuma conta real); 1 item compartilhado com um grupo de que ele é membro; 1 item marcado como favorito. (b) Os agentes não recebem esses dados nem acessam o servidor real (seção 18). (c) Durante o aceite, **só os itens da pasta de teste são revelados ou copiados**; as senhas reais aparecem apenas pelo nome na lista.
 
@@ -684,22 +687,22 @@ Entrega: ver no app as senhas que a conta já vê no Passbolt web e os códigos 
 
 | # | História | Agente | Status |
 |---|---|---|---|
-| F4-01 | Núcleo: listar senhas, pastas e permissões, com metadados decifrados (Passbolt 4 e 5) | dev-core | A FAZER |
-| F4-02 | Núcleo: decifrar o segredo de um item sob demanda | dev-core | A FAZER |
-| F4-03 | Núcleo: TOTP RFC 6238 completo (algoritmo, dígitos e período de cada item) | dev-core | A FAZER |
-| F4-04 | Área de transferência sensível com limpeza e vida curta do segredo na memória | dev-seguranca-app | A FAZER |
-| F4-05 | Navegação com as abas Senhas e Códigos **[decisão do usuário: barra inferior]** | dev-android B | A FAZER |
-| F4-06 | Lista de senhas com busca e pastas | dev-android A | A FAZER |
-| F4-07 | Filtros: todas, minhas, compartilhadas comigo, favoritas, por grupo, por pasta | dev-android A | A FAZER |
-| F4-08 | Detalhe da senha: nome, usuário, URLs, descrição, campos extras, quem tem acesso | dev-android A | A FAZER |
-| F4-09 | Revelar e copiar a senha | dev-android A + dev-seguranca-app | A FAZER |
-| F4-10 | Código TOTP no Detalhe com contagem regressiva e cópia | dev-android A | A FAZER |
-| F4-11 | Aba "Códigos" com todos os TOTP | dev-android B | A FAZER |
-| F4-12 | Senhas expiradas (se o servidor tiver expiração) **[validar]** | dev-core + dev-android A | A FAZER |
-| F4-13 | Erros e sessão expirada nas telas de senha | dev-android A + B | A FAZER |
-| F4-14 | Passbolt local descartável (Docker) com dados fictícios para ponta a ponta | testes + dev-core | A FAZER |
-| F4-15 | Testes da Fase 4 (Go, JVM, roteiro no aparelho) | testes | A FAZER |
-| F4-16 | Revisão de segurança da Fase 4 | seguranca | A FAZER |
+| F4-01 | Núcleo: listar senhas, pastas e permissões, com metadados decifrados (Passbolt 4 e 5) | dev-core | PRONTO |
+| F4-02 | Núcleo: decifrar o segredo de um item sob demanda | dev-core | PRONTO |
+| F4-03 | Núcleo: TOTP RFC 6238 completo (algoritmo, dígitos e período de cada item) | dev-core | PRONTO |
+| F4-04 | Área de transferência sensível com limpeza e vida curta do segredo na memória | dev-seguranca-app | PRONTO |
+| F4-05 | Navegação com as abas Senhas e Códigos **[decisão do usuário: barra inferior]** | dev-android B | PRONTO |
+| F4-06 | Lista de senhas com busca e pastas | dev-android A | PRONTO |
+| F4-07 | Filtros: todas, minhas, compartilhadas comigo, favoritas, por grupo, por pasta | dev-android A | PRONTO |
+| F4-08 | Detalhe da senha: nome, usuário, URLs, descrição, campos extras, quem tem acesso | dev-android A | PRONTO |
+| F4-09 | Revelar e copiar a senha | dev-android A + dev-seguranca-app | PRONTO |
+| F4-10 | Código TOTP no Detalhe com contagem regressiva e cópia | dev-android A | PRONTO |
+| F4-11 | Aba "Códigos" com todos os TOTP | dev-android B | PRONTO |
+| F4-12 | Senhas expiradas (se o servidor tiver expiração) **[validar]** | dev-core + dev-android A | PRONTO |
+| F4-13 | Erros e sessão expirada nas telas de senha | dev-android A + B | PRONTO |
+| F4-14 | Passbolt local descartável (Docker) com dados fictícios para ponta a ponta | testes + dev-core | PRONTO (só Passbolt 5.10; não há imagem do 4) |
+| F4-15 | Testes da Fase 4 (Go, JVM, roteiro no aparelho) | testes | PRONTO |
+| F4-16 | Revisão de segurança da Fase 4 | seguranca | PRONTO |
 
 ### Divisão de arquivos (proposta ao orquestrador; ninguém edita arquivo de outro)
 | Arquivos | Dono |
@@ -716,10 +719,10 @@ Entrega: ver no app as senhas que a conta já vê no Passbolt web e os códigos 
 ### Critérios comuns da Fase 4
 Valem C1 a C7, C9, C10 da Fase 2 e C11 da Fase 3 (nenhuma escrita aparece nas telas de senha, nem com alterações ligadas). Novos:
 - **C17 Só memória:** lista de itens, pastas e permissões é carregada ao abrir a aba Senhas ou Códigos pela primeira vez depois de cada login ou desbloqueio, e ao puxar para atualizar; fica só na memória da sessão (Senhas e Códigos usam a mesma carga); é apagada no bloqueio, na sessão expirada e em "Sair e apagar chave". Nada de itens, nomes, pastas ou segredos vai para disco, preferências, cache ou backup.
-- **C18 Segredo só por ação:** senha, notas cifradas e campos extras secretos só são decifrados por toque explícito ("Mostrar", "Copiar"). O código TOTP é calculado ao abrir o Detalhe de um item com TOTP ou a aba Códigos (P2: "aparecem sozinhos"). Abrir a lista nunca decifra segredo.
+- **C18 Segredo só por ação:** senha, notas cifradas e campos extras secretos só são decifrados por toque explícito ("Mostrar", "Copiar"). O código TOTP é calculado ao abrir o Detalhe de um item com TOTP ou a aba Códigos (P2: "aparecem sozinhos"). Abrir a lista nunca decifra segredo. *Nota (revisão da Fase 4, B4, aceito):* nos itens "senha + TOTP" o segredo é uma única mensagem cifrada, então calcular o código decifra também a senha dentro do núcleo; o núcleo tira só o TOTP e descarta a senha na hora, sem ela sair para o app.
 - **C19 Nada vaza:** senha, segredo TOTP, código TOTP, notas e campos extras nunca vão para log, `toString`, mensagem de erro, notificação, registro de chamadas (só caminho, contrato 5.5), registro de atividade, `SavedStateHandle`/`rememberSaveable`/Bundle (depois de o sistema matar o app, nada volta revelado) nem para a área de transferência sem F4-04.
 - **C20 Sessão expirada** (C5) em qualquer tela de senha, inclusive com senha revelada ou código na tela: apaga o segredo e a lista, vai ao Desbloqueio com "Sessão expirada. Desbloqueie de novo."
-- **C21 Item indisponível:** 403 ou 404 ao ler o segredo ou as permissões de um item (excluído ou acesso removido) vira código próprio (o orquestrador define, por exemplo `RESOURCE_GONE`), **não** é sessão expirada: "Este item não está mais disponível para você." e a lista é recarregada.
+- **C21 Item indisponível:** 403 ou 404 ao ler o segredo ou as permissões de um item (excluído ou acesso removido) vira código próprio (o orquestrador define, por exemplo `RESOURCE_GONE`), **não** é sessão expirada: "Este item não está mais disponível para você." e a lista é recarregada. *Nota (revisão da Fase 4, B4, aceito):* o código TOTP de um item cujo acesso acabou continua sendo calculado da memória do núcleo até a próxima carga da lista (puxar para atualizar ou novo desbloqueio).
 - **C22 Leitura:** nenhuma função da Fase 4 chama rota de escrita; tudo funciona com `setReadOnly(true)`. Ler senha não gera entrada na aba Atividade (que registra só ações de escrita, C15).
 
 ---

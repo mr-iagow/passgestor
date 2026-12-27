@@ -53,6 +53,8 @@ sealed interface AccessRoute {
  *
  * @param clearCallLog apaga o registro de chamadas (esperando as gravações pendentes).
  * @param clearActivityLog apaga a atividade deste aparelho (F3-05 item 12).
+ * @param clearSecrets "Sair e apagar chave": limpa na hora a área de transferência (se ainda
+ *   for a cópia sensível do app) e o segredo revelado (F4-04 item 3, contrato 9.3).
  * @param onSessionClosed chamado na thread principal sempre que a sessão aberta termina
  *   (bloqueio, sessão expirada, sair), inclusive com o app em segundo plano, quando a
  *   composição está pausada: a raiz limpa ali o ViewModelStore do `MainShell` (dados da
@@ -69,6 +71,7 @@ class AccessViewModel(
     private val signOutTimeoutMillis: Long = SIGN_OUT_TIMEOUT_MILLIS,
     private val onSessionClosed: () -> Unit = {},
     private val clearActivityLog: suspend () -> Unit = {},
+    private val clearSecrets: () -> Unit = {},
 ) : ViewModel(scope) {
 
     private val _route = MutableStateFlow<AccessRoute>(AccessRoute.Busy)
@@ -130,6 +133,7 @@ class AccessViewModel(
         sessionOpen = false
         _route.value = AccessRoute.Busy
         closed()
+        clearSecretsQuietly()
         autoLock.lockNow()
         // Logout primeiro: ele descarta a sessão da memória na hora; o clear() de reset() não
         // pode vir antes, senão a sessão some sem avisar o servidor.
@@ -258,6 +262,14 @@ class AccessViewModel(
     private fun closed() {
         try {
             onSessionClosed()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Nunca lança: falha ao limpar a área de transferência não pode impedir sair. */
+    private fun clearSecretsQuietly() {
+        try {
+            clearSecrets()
         } catch (_: Exception) {
         }
     }

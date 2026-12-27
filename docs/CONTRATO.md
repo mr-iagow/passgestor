@@ -490,3 +490,59 @@ Arquivos: `core/phase4.go`, `core/totp.go`, testes em `core/phase4_test.go` e `c
 - Se tipos de recurso apagados somem de `/resource-types.json` (aí itens antigos viriam com `type` vazio).
 - Se `algorithm` vem sempre em maiúsculas (o núcleo aceita qualquer caixa e com hífen).
 - Ponta a ponta (F4-14): o código TOTP do item fictício é igual ao calculado de forma independente.
+
+### 8.6 Validado no Docker (Passbolt CE 5.10.0, 27/12/2026, `TestE2EFase4Nucleo`)
+Resolve os [validar no Docker 5.10] da 8.5:
+- `contain[permissions]` e `contain[permissions.group]` aceitos (200), sem plano B; `true` e `1` dão o mesmo resultado. 515 itens: resposta de 1111 KiB, `listResources` em 349 ms na primeira carga e ~91 ms nas seguintes.
+- `contain[secret]` com `filter[has-id][]` devolve exatamente os ids pedidos. Até 120 ids por URL passam; com 150 o nginx dá 414 em HTML. O lote de 40 tem folga.
+- `/permissions/resource/{id}.json` com `contain[user]`, `contain[user.profile]` e `contain[group]` traz os nomes.
+- Expiração: campo `expired` (ISO), plugin `passwordExpiry` ligado.
+- Nomes de pasta vêm **em claro** no 5.10; o servidor recusa criar pasta v5 pela API. O código de pasta cifrada só tem teste unitário.
+- Item inexistente, excluído ou sem acesso: **404** com JSON em `/resources/{id}`, `/secrets/resource/{id}` e `/permissions/resource/{id}` (→ `RESOURCE_GONE`). 403 não apareceu.
+- `/settings.json`: `app.version.number` = `5.10.0`, `passbolt.edition` = `ce`.
+- O 5.10 recusa criar `v5-password-string` (só existe em itens antigos).
+- TOTP igual a um cálculo RFC 6238 independente nos três algoritmos; a segunda `totpCodes` sai da memória, sem chamada.
+- **Correção (orquestrador):** `getSecret` e `totpCode` agora recusam com `DECRYPT_FAILED` o item cujo metadado v5 tem `object_type` ou `resource_type_id` trocados (`metaConsistent` em `decryptItem`), igual à lista, que já o marca como ilegível. Antes o segredo era entregue.
+- `totpCode(id)` de item excluído continua respondendo da memória até a próxima `listResources` (coerente com a 8.5).
+
+## 9. Fase 4: lado Android (orquestrador, 27/12/2026)
+
+Somente leitura de senhas. Nada aqui chama rota de escrita; tudo funciona com `setReadOnly(true)` (C22). Histórias F4-04 a F4-13 do BACKLOG.
+
+### 9.1 Camada de dados (pronta, orquestrador)
+- `data/Resource.kt`: `Resource`, `Folder`, `Permission` (`PermissionKind` USER/GROUP, `PermissionLevel` OWNER/UPDATE/READ/UNKNOWN), `SecretData` (senha, descrição cifrada, `customFields`; `toString` = `SecretData(***)`), `CustomField` (`toString` sem o valor), `TotpCode` (`error: ErrorKind?`, `toString` sem o código), `ServerInfo`. Parsers `parseResources`, `parseFolders`, `parsePermissions`, `parseSecret`, `parseTotpCode`, `parseTotpCodes`, `parseServerInfo`.
+- `PassboltGateway`: `listResources()`, `listFolders()`, `resourcePermissions(id)`, `getSecret(id)`, `totpCode(id)`, `totpCodes()`, `serverInfo()`. Mesmas regras de mutex, IO e `drainCalls` das fases anteriores.
+- `ErrorKind`: `RESOURCE_GONE` (C21, **não** é sessão expirada), `DECRYPT_FAILED`, `TOTP_INVALID`. Textos em `strings.xml` (`error_resource_gone`, `error_decrypt_failed`, `error_totp_invalid`); as telas podem usar textos próprios mais específicos (F4-09, F4-10).
+- `MainRepository`: `passwords: StateFlow<Loadable<PasswordData>>` (itens + pastas da mesma carga, C17), `ensurePasswords()`, `refreshPasswords()`, `onResourceGone()` (recarrega), `reportSessionExpired()` (para telas com ViewModel próprio, C20), `serverInfo` + `ensureServerInfo()` (erro aqui nunca é sessão expirada). `wipe()` apaga tudo.
+- `FakePassboltGateway` (testes): `resources`, `folders`, `permissions`, `secrets`, `totp`, `server`, `readErrors[op]`, `secretReads`.
+
+### 9.2 Divisão de arquivos
+| Arquivos | Dono |
+|---|---|
+| `security/SecureClipboard*.kt`, `security/RevealedSecret*.kt`, `res/values/strings_security.xml`, ligação de `clearIfOurs` e `RevealedSecrets.clearAll()` no logoff (`ui/unlock/AccessViewModel.kt`, `MainActivity.kt`, `PassGestorApp.kt`) | dev-seguranca-app |
+| `ui/passwords/**`, `res/values/strings_passwords.xml` (novo) | dev-android A |
+| `ui/main/**`, `ui/codes/**`, `res/values/strings_main.xml` | dev-android B |
+| `data/**`, `docs/CONTRATO.md` | orquestrador |
+| `app/src/test/**` | testes |
+
+### 9.3 Segurança (dev-seguranca-app)
+- `SecureClipboard` (interface, `security/SecureClipboard.kt`): `copySensitive(label, text)`, `copyPlain(label, text)`, `clearIfOurs()`, `systemShowsCopyConfirmation`, `CLEAR_AFTER_MILLIS = 30_000`. Implementação `AndroidSecureClipboard(context)` em `security/SecureClipboardImpl.kt` (hoje stub). Regras: F4-04 itens 1 a 5. A limpeza tem de acontecer com o app em segundo plano, bloqueado ou com o processo encerrado antes dos 30 s (mecanismo à escolha; por exemplo, `AlarmManager`/`WorkManager` com um marcador que não seja o texto, como o hash do clip guardado só em memória e, se o processo morrer, comparação pelo rótulo + carimbo de tempo). Nunca grava o texto copiado em disco.
+- `RevealedSecretHolder` + `RevealedSecrets.newHolder()` / `RevealedSecrets.clearAll()`: guardador do segredo revelado de um item (F4-04 item 6). `clearAll()` esvazia todos os vivos; chamado no bloqueio (`AutoLock` travou), na sessão expirada e no logoff.
+- "Sair e apagar chave" chama `clipboard.clearIfOurs()` e `RevealedSecrets.clearAll()`.
+- **Decisão (revisão da Fase 4, B1, aceita pelo seguranca):** no Android 10 ou mais novo, com o app sem foco, o sistema não deixa ler a área de transferência; aos 30 s ela é limpa **sem conferir** (`clearPrimaryClip`). Se o usuário copiou outra coisa em outro app nesses 30 s, ela é apagada. Com o app em foco, só limpa se o token do clip for o do app. Implementação: `ClipboardGuard` (Handler + alarme inexato `setAndAllowWhileIdle` para `ClipboardClearReceiver`, não exportado); a limpeza pode atrasar até ~50 s; force-stop cancela o alarme.
+
+### 9.4 Telas de senha (dev-android A), interface pública em `ui/passwords/PasswordsApi.kt`
+- `PasswordsDeps(gateway, clipboard, repo, clock)`.
+- `PasswordsContent(deps, onOpenItem)`: raiz da aba Senhas (F4-06, F4-07, F4-12). `BackHandler` próprio dentro de pasta.
+- `PasswordDetailContent(deps, resourceId, onOpenUser, onOpenGroup)`: Detalhe (F4-08 a F4-10). ViewModel por item no store do MainShell, com `RevealedSecretHolder` limpo em `onCleared` e ao sair do Detalhe (o MainShell remove a tela da pilha: o ViewModel dela é descartado). "Mostrar" e "Copiar" fazem uma chamada só enquanto o Detalhe está aberto. `RESOURCE_GONE` → mensagem C21 e `repo.onResourceGone()`; `SESSION_EXPIRED` → `repo.reportSessionExpired()`.
+- `TotpCodeView(code, clock, onCopy, onRollover, compact)`, `formatTotpCode`, `totpRemaining`, `normalizeForSearch`: reaproveitados por B.
+- Abrir URL: só `http`/`https`, `Intent.ACTION_VIEW` no navegador do sistema; o app bloqueia ao sair, como sempre (não chamar `expectExternal`).
+- Nada de `rememberSaveable`/`SavedStateHandle` com segredo, código, busca ou filtro com nome de item (C19). Busca e filtro ficam no ViewModel (memória).
+
+### 9.5 Navegação e Códigos (dev-android B)
+- `MainTab`: `DASHBOARD, USERS, PASSWORDS, CODES, ACTIONS` (decisão 1). Grupos e Atividade viram telas internas (`MainScreen.Groups`, `MainScreen.Activity`) abertas pela Central de ações e pelo Painel, com seta de voltar e barra inferior (F4-05).
+- `MainScreen.PasswordDetail(resourceId)`: título = nome do item (ou "Item sem nome legível"), aberto pela aba Senhas e pela aba Códigos (tocar no nome).
+- Aba Códigos (`ui/codes/**`, F4-11): ViewModel próprio que chama `gateway.totpCodes()` ao abrir e de novo no menor rollover visível (o núcleo guarda os segredos na memória: chamar a cada período não vai à rede). Erro por linha em `TotpCode.error`; erro geral com C2/C3/C4; `SESSION_EXPIRED` → `repo.reportSessionExpired()`. Lista só os itens com `hasTotp` de `repo.passwords` (chama `ensurePasswords()`), em ordem alfabética, com busca (`normalizeForSearch`). Rodapé fixo e vazio de F4-11.
+- Painel: ação rápida "Senhas" (decisão 6). Ajustes > Sobre: "Servidor: Passbolt CE 5.10.0" de `repo.serverInfo` (`ensureServerInfo()` ao abrir Sobre; erro mostra "Versão indisponível").
+- `MainShell` cria `PasswordsDeps(deps.gateway, deps.clipboard, repo)` uma vez e passa a A.
+- Bloqueio e logoff: o store do MainShell some (repositório, ViewModels de Detalhe e Códigos); B chama também `RevealedSecrets.clearAll()` no `onDispose` do MainShell.

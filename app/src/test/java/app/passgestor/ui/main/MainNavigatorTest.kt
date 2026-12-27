@@ -24,7 +24,7 @@ class MainNavigatorTest {
     @Test
     fun ordemDasAbas() {
         assertEquals(
-            listOf(MainTab.DASHBOARD, MainTab.USERS, MainTab.ACTIONS, MainTab.GROUPS, MainTab.ACTIVITY),
+            listOf(MainTab.DASHBOARD, MainTab.USERS, MainTab.PASSWORDS, MainTab.CODES, MainTab.ACTIONS),
             MainTab.entries.toList(),
         )
     }
@@ -59,10 +59,10 @@ class MainNavigatorTest {
     fun trocarDeAbaMantemPilhaDeCadaUma() {
         val s = NavState()
             .select(MainTab.USERS).push(MainScreen.UserDetail("u1"))
-            .select(MainTab.GROUPS).push(MainScreen.GroupDetail("g1"))
+            .select(MainTab.PASSWORDS).push(MainScreen.PasswordDetail("r1"))
             .select(MainTab.USERS)
         assertEquals(MainScreen.UserDetail("u1"), s.top)
-        assertEquals(MainScreen.GroupDetail("g1"), s.select(MainTab.GROUPS).top)
+        assertEquals(MainScreen.PasswordDetail("r1"), s.select(MainTab.PASSWORDS).top)
     }
 
     @Test
@@ -91,6 +91,7 @@ class MainNavigatorTest {
         for (screen in listOf(
             MainScreen.UserDetail("u"), MainScreen.GroupDetail("g"), MainScreen.Health,
             MainScreen.Settings, MainScreen.About, MainScreen.CallLog,
+            MainScreen.Groups, MainScreen.Activity, MainScreen.PasswordDetail("r1"),
         )) {
             assertTrue("$screen", NavState().push(screen).showsBottomBar)
         }
@@ -110,9 +111,12 @@ class MainNavigatorTest {
     fun navigatorAplicaOsMesmosPassos() {
         val nav = MainNavigator()
         assertFalse("raiz do Painel: deixa o sistema fechar", nav.back())
-        nav.select(MainTab.GROUPS)
+        nav.select(MainTab.ACTIONS)
+        nav.push(MainScreen.Groups)
         nav.push(MainScreen.GroupDetail("g1"))
         assertEquals(MainScreen.GroupDetail("g1"), nav.state.value.top)
+        assertTrue(nav.back())
+        assertEquals(MainScreen.Groups, nav.state.value.top)
         assertTrue(nav.back())
         assertNull(nav.state.value.top)
         assertTrue(nav.back())
@@ -132,6 +136,7 @@ class MainNavigatorTest {
         for (screen in listOf(
             MainScreen.UserDetail("u"), MainScreen.GroupDetail("g"), MainScreen.Health,
             MainScreen.Settings, MainScreen.About, MainScreen.CallLog, MainScreen.SignOut,
+            MainScreen.Groups, MainScreen.Activity, MainScreen.PasswordDetail("r1"),
         )) {
             assertFalse("$screen", screen.isWrite)
         }
@@ -151,14 +156,14 @@ class MainNavigatorTest {
     fun finishToDeOutraAbaTiraSoATelaDeLa() {
         // Convidar aberto pela Central (aba Ações), com Detalhe de grupo aberto em Grupos.
         val s = NavState()
-            .select(MainTab.GROUPS).push(MainScreen.GroupDetail("g1"))
+            .select(MainTab.PASSWORDS).push(MainScreen.PasswordDetail("r1"))
             .select(MainTab.USERS).push(MainScreen.UserDetail("u9"))
             .select(MainTab.ACTIONS).push(MainScreen.Health).push(MainScreen.InviteUser)
         val r = s.finishTo(MainTab.USERS)
         assertEquals(MainTab.USERS, r.tab)
         assertNull("Usuários abre na raiz", r.top)
         assertEquals("Ações perde só o Convidar", listOf<MainScreen>(MainScreen.Health), r.select(MainTab.ACTIONS).stack)
-        assertEquals("outras abas intactas", MainScreen.GroupDetail("g1"), r.select(MainTab.GROUPS).top)
+        assertEquals("outras abas intactas", MainScreen.PasswordDetail("r1"), r.select(MainTab.PASSWORDS).top)
         assertEquals("Voltar da raiz de Usuários vai ao Painel", MainTab.DASHBOARD, r.back()!!.tab)
     }
 
@@ -176,9 +181,9 @@ class MainNavigatorTest {
         val s = NavState()
             .select(MainTab.ACTIONS).push(MainScreen.InviteUser)
             .select(MainTab.USERS).push(MainScreen.UserDetail("u1")).push(MainScreen.EditUser("u1"))
-            .select(MainTab.GROUPS).push(MainScreen.GroupDetail("g1"))
+            .select(MainTab.CODES).push(MainScreen.PasswordDetail("r1")).push(MainScreen.GroupDetail("g1"))
         val r = s.dropWriteScreens()
-        assertEquals("aba atual mantida", MainTab.GROUPS, r.tab)
+        assertEquals("aba atual mantida", MainTab.CODES, r.tab)
         assertEquals(MainScreen.GroupDetail("g1"), r.top)
         assertEquals(listOf<MainScreen>(MainScreen.UserDetail("u1")), r.select(MainTab.USERS).stack)
         assertTrue(r.select(MainTab.ACTIONS).stack.isEmpty())

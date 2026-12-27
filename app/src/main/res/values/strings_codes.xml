@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos da aba Códigos (dono: dev-android B, docs/CONTRATO.md 9.5, BACKLOG F4-11). -->
+<resources>
+    <string name="codes_search_label">Buscar códigos</string>
+    <string name="codes_search_placeholder">Nome, usuário ou URL</string>
+    <string name="codes_search_clear">Limpar busca</string>
+    <string name="codes_footer">O código de verificação do seu login no Passbolt fica no seu autenticador e não aparece aqui.</string>
+    <string name="codes_empty">Nenhum código TOTP nos itens que você acessa. Os códigos aparecem aqui quando um item do Passbolt tem TOTP.</string>
+    <string name="codes_no_match">Nenhum código encontrado para “%1$s”.</string>
+    <string name="codes_copied">Código copiado. A área de transferência será limpa em 30 s.</string>
+    <string name="codes_clip_label">Código TOTP</string>
+    <string name="codes_calculating">Calculando…</string>
+    <string name="codes_unavailable">Código indisponível.</string>
+    <string name="codes_load_items_failed">Não foi possível carregar os itens.</string>
+    <string name="codes_load_failed">Não foi possível calcular os códigos.</string>
+    <string name="codes_error_gone">Este item não está mais disponível para você.</string>
+    <string name="codes_error_totp_invalid">Código TOTP com configuração inválida.</string>
+    <string name="codes_error_decrypt">Não foi possível decifrar o TOTP deste item.</string>
+</resources>

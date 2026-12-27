@@ -30,7 +30,7 @@ O que o script faz:
 
 | Etapa | Testes | Variáveis |
 |---|---|---|
-| Fases 1 a 3 + dados da Fase 4 | `TestE2E`, `TestE2EFase3`, `TestE2EFase4Dados` | `PB_URL`, `PB_INVITE`, `PB_INVITE_P3`, `PB_INVITE_SEED`, `PB_TOKENDB`, `PB_TOKENS`, `PB_MAILQ`, `PB_SEED_N` |
+| Fases 1 a 3 + dados e núcleo da Fase 4 | `TestE2E`, `TestE2EFase3`, `TestE2EFase4Dados`, `TestE2EFase4Nucleo` | `PB_URL`, `PB_INVITE`, `PB_INVITE_P3`, `PB_INVITE_SEED`, `PB_TOKENDB`, `PB_TOKENS`, `PB_MAILQ`, `PB_SEED_N` |
 | MFA TOTP | `TestE2EMFA` | `PB_MFA=1`, `PB_INVITE` novo |
 | Plugin de MFA desligado | `TestE2EMFAOff` | `PB_MFA_OFF=1`, `PB_INVITE` novo; container recriado com `compose.mfa-off.yml` |
 

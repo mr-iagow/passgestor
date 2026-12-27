@@ -660,6 +660,12 @@ func (s *Session) decryptItem(r *pbResource, sec *api.Secret, types map[string]*
 	if err != nil || secret == nil {
 		return nil, nil, fail(codeDecrypt, "não foi possível decifrar este item com a sua chave")
 	}
+	// Mesma regra da lista: metadado com object_type ou resource_type_id trocados é
+	// adulteração; o item aparece como ilegível e o segredo dele não é entregue.
+	if r.Metadata != "" && !metaConsistent(meta, r.ResourceTypeID) {
+		clear(secret)
+		return nil, nil, fail(codeDecrypt, "não foi possível decifrar este item com a sua chave")
+	}
 	return meta, secret, nil
 }
 

@@ -47,6 +47,9 @@ fun UiError.message(): String = when (kind) {
         else stringResource(R.string.users_error_invalid_input, detail.trim().trimEnd('.'))
     ErrorKind.NOT_PENDING -> stringResource(R.string.users_error_not_pending)
     ErrorKind.ACTION_UNAVAILABLE -> stringResource(R.string.users_error_action_unavailable)
+    ErrorKind.RESOURCE_GONE -> stringResource(R.string.error_resource_gone)
+    ErrorKind.DECRYPT_FAILED -> stringResource(R.string.error_decrypt_failed)
+    ErrorKind.TOTP_INVALID -> stringResource(R.string.error_totp_invalid)
     ErrorKind.CONFIRMATION_MISMATCH -> stringResource(R.string.error_not_allowed, detail)
     ErrorKind.UNKNOWN ->
         if (detail.isBlank()) stringResource(R.string.error_unknown_empty)

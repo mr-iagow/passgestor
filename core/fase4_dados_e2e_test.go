@@ -261,9 +261,14 @@ func TestE2EFase4Dados(t *testing.T) {
 	_ = uc.Logout(ctx)
 	t.Logf("OK %d itens fixos, 3 pastas, grupo e compartilhamentos", len(ids))
 
+	// Estado para TestE2EFase4Nucleo (fase4_nucleo_e2e_test.go), só na memória.
+	state := &fase4SeedState{adminKey: adminKey, userKey: userKey, adminID: ac.GetUserID(),
+		userID: uid, groupID: g.ID, folders: folders, ids: ids}
+
 	if n, _ := strconv.Atoi(os.Getenv("PB_SEED_N")); n > 0 {
 		mass, err := helper.CreateFolder(ctx, ac, folders["raiz"], "Massa")
 		must(t, err, "pasta Massa")
+		state.folders["massa"], state.massN = mass, n
 		start := time.Now()
 		for i := 1; i <= n; i++ {
 			name := fmt.Sprintf("Item em massa %03d", i)
@@ -275,6 +280,7 @@ func TestE2EFase4Dados(t *testing.T) {
 		}
 		t.Logf("OK %d itens em massa em %s", n, time.Since(start).Round(time.Second))
 	}
+	fase4Seed = state
 	_ = ac.Logout(ctx)
 	must(t, s.Logout(), "logoff")
 }

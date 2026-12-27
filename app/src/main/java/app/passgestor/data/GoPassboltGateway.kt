@@ -213,6 +213,29 @@ class GoPassboltGateway(
         call { current().resetMFA(id) }
     }
 
+    // ---- Fase 4 (senhas, só leitura; contrato 8 e 9) ----
+
+    override suspend fun listResources(): List<Resource> =
+        call { parseResources(current().listResources()) }
+
+    override suspend fun listFolders(): List<Folder> =
+        call { parseFolders(current().listFolders()) }
+
+    override suspend fun resourcePermissions(id: String): List<Permission> =
+        call { parsePermissions(current().resourcePermissions(id)) }
+
+    override suspend fun getSecret(id: String): SecretData =
+        call { parseSecret(current().getSecret(id)) }
+
+    override suspend fun totpCode(id: String): TotpCode =
+        call { parseTotpCode(current().totpCode(id)) }
+
+    override suspend fun totpCodes(): List<TotpCode> =
+        call { parseTotpCodes(current().totpCodes()) }
+
+    override suspend fun serverInfo(): ServerInfo =
+        call { parseServerInfo(current().serverInfo()) }
+
     /**
      * Descarta tudo na hora, sem bloquear (é chamado da thread principal). A sessão
      * antiga é fechada depois, sob o [Mutex], para não correr junto com uma chamada

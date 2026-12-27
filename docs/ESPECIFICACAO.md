@@ -11,7 +11,7 @@
 ## 1. O que é
 App Android para mim e minha equipe administrarmos usuários do Passbolt pelo celular. **Sem servidor próprio:** nada novo rodando na empresa nem na nuvem. O app fala direto com o Passbolt pela VPN já usada no celular.
 
-**Fora do escopo:** ver, criar ou compartilhar senhas; recuperação de conta; configurações globais do Passbolt; iOS.
+**Fora do escopo** (senhas entraram depois: ver seção 21): ver, criar ou compartilhar senhas; recuperação de conta; configurações globais do Passbolt; iOS.
 
 ## 2. Ambiente
 | Item | Valor |
@@ -281,3 +281,10 @@ Pasta `core/`. Testado de ponta a ponta em um Passbolt CE local (passbolt_api `c
 
 ### Como rodar os testes
 `go test -v ./...` pula os testes de ponta a ponta sem `PB_URL`, `PB_INVITE` e `PB_TOKENDB` (ver `core/e2e_test.go`). O de MFA usa `PB_MFA=1` e precisa de banco limpo. **Nunca aponte para o Passbolt da empresa.**
+
+## 21. Mudança de escopo: senhas e TOTP (decidida pelo usuário em 27/12/2026; vale sobre a seção 1)
+- **Entram:** ver as senhas que a conta logada já vê no Passbolt web (pessoais, compartilhadas e de grupos de que ela é membro) e os códigos TOTP guardados nelas (Fase 4, só leitura); criar, editar, compartilhar e TOTP por QR (Fase 5); preenchimento automático em outros apps (Fase 9, logo depois da 5, só com autorização explícita do usuário).
+- **Continuam fora:** recuperação de conta, configurações globais do Passbolt, iOS, cache offline das senhas e o código MFA do login no Passbolt (fica no autenticador da pessoa).
+- Ser admin do Passbolt não dá acesso às senhas dos outros: cada segredo é cifrado só para quem tem permissão.
+- Regras de segurança próprias: BACKLOG, Fase 4, P5 e C17 a C22 (segredo só por toque, área de transferência sensível com limpeza em 30 s, nada de senha gravado no aparelho).
+- Nova ordem das fases: 3 Usuários, 4 Senhas (leitura + TOTP), 5 Senhas (escrita), 9 Autofill, 6 Exclusão e grupos, 7 Equipe, 8 Comunidade.

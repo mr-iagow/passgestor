@@ -69,6 +69,29 @@ interface PassboltGateway {
     /** Redefine o MFA. Plugin de MFA desligado no servidor: ACTION_UNAVAILABLE. */
     suspend fun resetMfa(id: String)
 
+    // ---------------------------------------------------------------- Fase 4 (senhas, só leitura)
+    // Contrato: docs/CONTRATO.md, seções 8 e 9. Nenhuma chama rota de escrita; funcionam em somente leitura.
+
+    /** Itens que a conta vê (metadados decifrados no núcleo, sem nenhum segredo). */
+    suspend fun listResources(): List<Resource>
+
+    suspend fun listFolders(): List<Folder>
+
+    /** Quem tem acesso ao item. 403/404: RESOURCE_GONE. */
+    suspend fun resourcePermissions(id: String): List<Permission>
+
+    /** Busca e decifra o segredo a cada chamada (sem cache). Sem o TOTP. */
+    suspend fun getSecret(id: String): SecretData
+
+    /** Código TOTP do item; o segredo nunca sai do núcleo. */
+    suspend fun totpCode(id: String): TotpCode
+
+    /** Códigos de todos os itens com TOTP da última carga (erro por item em [TotpCode.error]). */
+    suspend fun totpCodes(): List<TotpCode>
+
+    /** Versão e edição do servidor (Ajustes > Sobre). */
+    suspend fun serverInfo(): ServerInfo
+
     /**
      * Esvazia o registro de chamadas do núcleo (JSON `[CallEntry]`, docs/CONTRATO.md 5.5).
      * Chamar depois de cada operação, inclusive em erro, e gravar no `CallLog`.

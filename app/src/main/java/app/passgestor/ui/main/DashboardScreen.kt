@@ -57,7 +57,10 @@ import app.passgestor.ui.users.previewUsers
 import java.time.Instant
 import java.time.LocalDate
 
-/** Painel (F2-08): resumo de leitura ao abrir o app. */
+/**
+ * Painel (F2-08): resumo de leitura ao abrir o app. Fase 4 (F4-05): "Grupos" e "Ver tudo" abrem
+ * as telas internas de Grupos e Atividade; "Senhas" abre a aba Senhas.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardContent(
@@ -75,6 +78,7 @@ fun DashboardContent(
     recent: List<ActivityEntry> = emptyList(),
     now: Instant = Instant.now(),
     onOpenActivity: () -> Unit = {},
+    onOpenPasswords: () -> Unit = {},
 ) {
     val counts = users.data?.let(::countUsers)
     PullToRefreshBox(
@@ -122,8 +126,10 @@ fun DashboardContent(
             SectionHeader(stringResource(R.string.main_dash_section_quick))
             Row(
                 Modifier.padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                // Fase 4 (decisão 6 do usuário): "Senhas" abre a aba Senhas.
+                QuickAction(MainIcons.Key, stringResource(R.string.main_dash_quick_passwords), Modifier.weight(1f), onOpenPasswords)
                 QuickAction(Icons.Outlined.Email, stringResource(R.string.main_dash_quick_pending), Modifier.weight(1f)) {
                     onOpenUsers(UserFilter.PENDING)
                 }
@@ -242,7 +248,7 @@ private fun QuickAction(icon: ImageVector, label: String, modifier: Modifier = M
                 .fillMaxWidth()
                 .clickable(role = Role.Button, onClick = onClick)
                 .heightIn(min = 72.dp)
-                .padding(vertical = 12.dp, horizontal = 4.dp)
+                .padding(vertical = 12.dp, horizontal = 2.dp)
                 .semantics(mergeDescendants = true) {},
         ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(24.dp))

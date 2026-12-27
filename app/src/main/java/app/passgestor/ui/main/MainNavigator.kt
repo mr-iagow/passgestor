@@ -6,8 +6,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Abas da navegação inferior (seção 14), na ordem da barra. */
-enum class MainTab { DASHBOARD, USERS, ACTIONS, GROUPS, ACTIVITY }
+/**
+ * Abas da navegação inferior (seção 14), na ordem da barra. Fase 4 (F4-05, decisão 1 do
+ * usuário): Senhas e Códigos entram; Grupos e Atividade viram telas internas.
+ */
+enum class MainTab { DASHBOARD, USERS, PASSWORDS, CODES, ACTIONS }
 
 /** Telas internas, empilhadas sobre a raiz de uma aba. */
 @Immutable
@@ -18,6 +21,15 @@ sealed interface MainScreen {
     data object Settings : MainScreen
     data object About : MainScreen
     data object CallLog : MainScreen
+
+    /** Lista de grupos (F4-05): tela interna aberta pelo Painel e pela Central de ações. */
+    data object Groups : MainScreen
+
+    /** Atividade neste aparelho (F4-05): tela interna aberta pelo Painel e pela Central. */
+    data object Activity : MainScreen
+
+    /** Detalhe de uma senha (F4-08), aberto pela aba Senhas e pela aba Códigos. */
+    data class PasswordDetail(val resourceId: String) : MainScreen
 
     /** "Convidar usuário" (F3-01), só com alterações permitidas. */
     data object InviteUser : MainScreen

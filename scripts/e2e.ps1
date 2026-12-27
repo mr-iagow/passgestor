@@ -124,12 +124,13 @@ $env:PB_TOKENS = Join-Path $e2e 'pb-tokens.cmd'
 $env:PB_MAILQ = Join-Path $e2e 'pb-mailq.cmd'
 Remove-Item Env:PB_MFA, Env:PB_MFA_OFF -ErrorAction SilentlyContinue
 
-# 1) Fases 1 a 3 (e dados fictícios da Fase 4), plugin de MFA ligado, MFA da organização desligado.
+# 1) Fases 1 a 3, dados fictícios da Fase 4 (TestE2EFase4Dados) e núcleo da Fase 4 sobre eles
+#    (TestE2EFase4Nucleo, no mesmo processo, logo depois). Plugin de MFA ligado, MFA da organização desligado.
 $env:PB_INVITE = Register-TestUser 'admin@example.com' 'Admin' 'Teste' 'admin'
 $env:PB_INVITE_P3 = Register-TestUser 'admin3@example.com' 'Admin' 'Fase3' 'admin'
 $env:PB_INVITE_SEED = Register-TestUser 'seed@example.com' 'Admin' 'Dados' 'admin'
 $env:PB_SEED_N = "$SeedN"
-Invoke-GoTest 'Fases 1 a 3 + dados da Fase 4' 'E2E'
+Invoke-GoTest 'Fases 1 a 3 + dados e núcleo da Fase 4' 'E2E'
 
 # 2) MFA TOTP (liga o TOTP na organização; por isso depois das outras).
 $env:PB_MFA = '1'

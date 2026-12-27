@@ -122,6 +122,9 @@
     <string name="error_mfa_required">Informe o código de verificação.</string>
     <string name="error_mfa_invalid">Código recusado. Confira o autenticador e tente de novo.</string>
     <string name="error_session_expired">Sua sessão expirou. Entre de novo.</string>
+    <string name="error_resource_gone">Este item foi excluído ou você perdeu o acesso a ele.</string>
+    <string name="error_decrypt_failed">Não foi possível decifrar este item com a sua chave.</string>
+    <string name="error_totp_invalid">A configuração de TOTP deste item é inválida.</string>
     <string name="error_unreachable">Servidor inacessível. Verifique a VPN da empresa.</string>
     <string name="error_certificate">O certificado do servidor é inválido. Por segurança, o app não continua. Avise o responsável pelo servidor.</string>
     <string name="error_health_unavailable">Saúde do servidor indisponível</string>

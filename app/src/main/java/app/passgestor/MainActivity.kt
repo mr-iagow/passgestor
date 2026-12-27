@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.passgestor.security.RevealedSecrets
 import app.passgestor.security.SecureWindow
 import app.passgestor.ui.PassGestorContent
 import app.passgestor.ui.login.LoginViewModel
@@ -58,7 +59,12 @@ class MainActivity : FragmentActivity() {
                         clearActivityLog = app::clearActivityLog,
                         login = login,
                         unlock = unlock,
-                        onSessionClosed = shellStore::clear,
+                        onSessionClosed = {
+                            // Bloqueio, sessão expirada e saída: segredo revelado sai da memória.
+                            RevealedSecrets.clearAll()
+                            shellStore.clear()
+                        },
+                        clearSecrets = app::clearSecrets,
                     )
                 }
                 PassGestorContent(
@@ -66,6 +72,7 @@ class MainActivity : FragmentActivity() {
                     gateway = app.gateway,
                     callLog = app.callLog,
                     activityLog = app.activityLog,
+                    clipboard = app.clipboard,
                     vault = app.vault,
                     appearance = app.appearance,
                     // Só antes do login (seletor de arquivos, MFA): com sessão aberta a tolerância
@@ -103,6 +110,12 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         app.foreground.set(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Com foco o app pode ler a área: se o usuário copiou outra coisa, a limpeza é cancelada.
+        if (hasFocus) window.decorView.post { app.androidClipboard.onWindowFocused() }
     }
 
     override fun onUserInteraction() {

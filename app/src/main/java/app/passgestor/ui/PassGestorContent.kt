@@ -34,6 +34,7 @@ fun PassGestorContent(
     gateway: PassboltGateway,
     callLog: CallLog,
     activityLog: ActivityLog,
+    clipboard: app.passgestor.security.SecureClipboard,
     vault: Vault,
     appearance: AppearanceStore,
     onExpectExternal: () -> Unit,
@@ -52,6 +53,7 @@ fun PassGestorContent(
                     gateway = gateway,
                     callLog = callLog,
                     activityLog = activityLog,
+                    clipboard = clipboard,
                     // F3-08 item 4: só com conta guardada e biometria forte disponível.
                     canConfirmWrites = r.saved && vault.biometricStatus() == BiometricStatus.AVAILABLE,
                     confirmWrites = vault::confirmWrites,

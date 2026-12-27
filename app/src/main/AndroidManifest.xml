@@ -27,5 +27,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- F4-04: limpeza da área de transferência em 30 s (alarme do próprio app). -->
+        <receiver
+            android:name=".security.ClipboardClearReceiver"
+            android:exported="false" />
     </application>
 </manifest>

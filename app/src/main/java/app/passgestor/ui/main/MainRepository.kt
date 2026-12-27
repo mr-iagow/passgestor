@@ -4,9 +4,12 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.passgestor.data.ErrorKind
+import app.passgestor.data.Folder
 import app.passgestor.data.Group
 import app.passgestor.data.Health
 import app.passgestor.data.PassboltGateway
+import app.passgestor.data.Resource
+import app.passgestor.data.ServerInfo
 import app.passgestor.data.User
 import app.passgestor.data.classify
 import app.passgestor.ui.UiError
@@ -38,6 +41,16 @@ data class Loadable<out T>(
 }
 
 /**
+ * Fase 4 (C17): itens e pastas da mesma carga, compartilhados por Senhas e Códigos.
+ * Só memória; nunca contém segredo (senha e TOTP ficam no núcleo até um toque).
+ */
+@Immutable
+data class PasswordData(
+    val resources: List<Resource>,
+    val folders: List<Folder>,
+)
+
+/**
  * Repositório em memória da área logada: usuários, grupos, `me()` e saúde, compartilhados entre
  * as abas (o Painel e a aba Usuários mostram os mesmos números da mesma carga).
  *
@@ -60,12 +73,20 @@ class MainRepository(
     private val _groups = MutableStateFlow(Loadable<List<Group>>())
     private val _me = MutableStateFlow(Loadable<User>())
     private val _health = MutableStateFlow(Loadable<Health>())
+    private val _passwords = MutableStateFlow(Loadable<PasswordData>())
+    private val _serverInfo = MutableStateFlow(Loadable<ServerInfo>())
     private val _sessionExpired = MutableStateFlow(false)
 
     val users: StateFlow<Loadable<List<User>>> = _users.asStateFlow()
     val groups: StateFlow<Loadable<List<Group>>> = _groups.asStateFlow()
     val me: StateFlow<Loadable<User>> = _me.asStateFlow()
     val health: StateFlow<Loadable<Health>> = _health.asStateFlow()
+
+    /** Fase 4: itens e pastas (C17). Carregado ao abrir Senhas ou Códigos pela primeira vez. */
+    val passwords: StateFlow<Loadable<PasswordData>> = _passwords.asStateFlow()
+
+    /** Fase 4: versão do servidor (Ajustes > Sobre). Erro aqui nunca é sessão expirada. */
+    val serverInfo: StateFlow<Loadable<ServerInfo>> = _serverInfo.asStateFlow()
 
     /** Vira true uma vez; o MainShell chama `onSessionExpired()`. */
     val sessionExpired: StateFlow<Boolean> = _sessionExpired.asStateFlow()
@@ -84,10 +105,34 @@ class MainRepository(
     fun ensureMe() = load(_me, force = false) { gateway.me() }
     fun ensureHealth() = load(_health, force = false, health = true) { gateway.healthCheck() }
 
+    fun ensurePasswords() = load(_passwords, force = false) { fetchPasswords() }
+    fun ensureServerInfo() = load(_serverInfo, force = false, health = true) { gateway.serverInfo() }
+
     fun refreshUsers() = load(_users, force = true) { gateway.listUsers() }
     fun refreshGroups() = load(_groups, force = true) { gateway.listGroups() }
     fun refreshMe() = load(_me, force = true) { gateway.me() }
     fun refreshHealth() = load(_health, force = true, health = true) { gateway.healthCheck() }
+    fun refreshPasswords() = load(_passwords, force = true) { fetchPasswords() }
+
+    /**
+     * Uma tela de senha recebeu `RESOURCE_GONE` (C21): recarrega a lista para o item sumir.
+     * Igual a [refreshPasswords]; nome próprio para deixar a intenção clara.
+     */
+    fun onResourceGone() = refreshPasswords()
+
+    /**
+     * Uma tela fora deste repositório (Detalhe da senha, Códigos) recebeu `SESSION_EXPIRED`:
+     * apaga tudo e liga [sessionExpired] (C20), como as cargas daqui.
+     */
+    fun reportSessionExpired() {
+        if (!_sessionExpired.value) expire()
+    }
+
+    private suspend fun fetchPasswords(): PasswordData {
+        val resources = gateway.listResources()
+        val folders = gateway.listFolders()
+        return PasswordData(resources, folders)
+    }
 
     /** Puxar para atualizar no Painel: usuários e saúde (F2-08 item 9); `me()` se faltou. */
     fun refreshDashboard() {
@@ -110,6 +155,8 @@ class MainRepository(
         _groups.value = Loadable()
         _me.value = Loadable()
         _health.value = Loadable()
+        _passwords.value = Loadable()
+        _serverInfo.value = Loadable()
     }
 
     override fun onCleared() {

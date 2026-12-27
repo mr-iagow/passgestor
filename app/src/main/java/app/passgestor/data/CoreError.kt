@@ -22,6 +22,15 @@ enum class ErrorKind {
     /** O servidor não oferece a ação (ex.: plugin de MFA desligado). Não é sessão expirada. */
     ACTION_UNAVAILABLE,
 
+    /** Fase 4: item excluído ou acesso removido (403/404). Não é sessão expirada (C21). */
+    RESOURCE_GONE,
+
+    /** Fase 4: segredo ou metadado não decifra com a chave da conta. */
+    DECRYPT_FAILED,
+
+    /** Fase 4: configuração TOTP do item inválida. */
+    TOTP_INVALID,
+
     /** healthCheck() recusado ou em formato desconhecido: mostrar "indisponível". */
     HEALTH_UNAVAILABLE,
 
@@ -62,6 +71,9 @@ private val coded = mapOf(
     "HEALTH_UNAVAILABLE" to ErrorKind.HEALTH_UNAVAILABLE,
     "NOT_PENDING" to ErrorKind.NOT_PENDING,
     "ACTION_UNAVAILABLE" to ErrorKind.ACTION_UNAVAILABLE,
+    "RESOURCE_GONE" to ErrorKind.RESOURCE_GONE,
+    "DECRYPT_FAILED" to ErrorKind.DECRYPT_FAILED,
+    "TOTP_INVALID" to ErrorKind.TOTP_INVALID,
 )
 
 private val unreachableHints = listOf(

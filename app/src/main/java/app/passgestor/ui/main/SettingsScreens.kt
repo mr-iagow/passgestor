@@ -253,7 +253,10 @@ private fun AppearanceDialog(current: AppearanceMode, onChoose: (AppearanceMode)
 
 /** Sobre (F2-15 item 4): logo próprio, sem o logo do Passbolt. */
 @Composable
-fun AboutContent(modifier: Modifier = Modifier) {
+fun AboutContent(
+    modifier: Modifier = Modifier,
+    serverInfo: Loadable<app.passgestor.data.ServerInfo> = Loadable(),
+) {
     Column(
         modifier
             .fillMaxSize()
@@ -280,6 +283,22 @@ fun AboutContent(modifier: Modifier = Modifier) {
             stringResource(R.string.main_about_version, BuildConfig.VERSION_NAME),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // Fase 4 (contrato 9.5): versão do servidor de `serverInfo()`; erro nunca é sessão expirada.
+        val info = serverInfo.data
+        val serverText = when {
+            info != null && info.version.isNotBlank() && info.edition.isNotBlank() ->
+                stringResource(R.string.main_about_server, info.edition.uppercase(), info.version)
+            info != null && info.version.isNotBlank() ->
+                stringResource(R.string.main_about_server_no_edition, info.version)
+            serverInfo.loading -> stringResource(R.string.main_about_server_loading)
+            else -> stringResource(R.string.main_about_server_unavailable)
+        }
+        Text(
+            stringResource(R.string.main_about_server_label) + ": " + serverText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
         Text(

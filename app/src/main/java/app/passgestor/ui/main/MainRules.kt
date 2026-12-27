@@ -215,3 +215,12 @@ data class DurationText(val value: String, val seconds: Boolean)
 fun durationText(ms: Long, locale: Locale = PT_BR): DurationText =
     if (ms < 1000) DurationText(ms.coerceAtLeast(0).toString(), seconds = false)
     else DurationText(String.format(locale, "%.1f", ms / 1000.0), seconds = true)
+
+/**
+ * Título do Detalhe da senha (contrato 9.5): o nome do item na carga de C17; null quando o item
+ * não está na carga, não tem nome ou o metadado é ilegível (a tela mostra "Item sem nome legível").
+ */
+fun passwordTitle(data: PasswordData?, resourceId: String): String? =
+    data?.resources?.firstOrNull { it.id == resourceId }
+        ?.takeIf { !it.unreadable && it.name.isNotBlank() }
+        ?.name

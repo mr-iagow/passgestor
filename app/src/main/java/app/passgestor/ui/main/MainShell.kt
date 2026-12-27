@@ -79,6 +79,12 @@ import app.passgestor.ui.users.UserFilter
 import app.passgestor.ui.users.UsersContent
 import app.passgestor.ui.users.UsersUiState
 import app.passgestor.ui.users.UsersViewModel
+import app.passgestor.ui.codes.CodesContent
+import app.passgestor.ui.codes.CodesViewModel
+import app.passgestor.ui.passwords.PasswordDetailContent
+import app.passgestor.ui.passwords.PasswordsContent
+import app.passgestor.ui.passwords.PasswordsDeps
+import app.passgestor.security.RevealedSecrets
 import java.time.Instant
 import java.time.LocalDate
 
@@ -87,6 +93,8 @@ class MainDeps(
     val gateway: PassboltGateway,
     val callLog: CallLog,
     val activityLog: ActivityLog,  // Fase 3: A grava após cada escrita; B lista e exporta
+    /** Fase 4 (contrato 9.3): cópia de senha e código (sensível) e de usuário e URL (normal). */
+    val clipboard: app.passgestor.security.SecureClipboard,
     /** F3-08: false sem conta guardada ou sem biometria (interruptor desabilitado). */
     val canConfirmWrites: Boolean,
     /** F3-08: prompt biométrico de "Permitir alterações" (Vault.confirmWrites). */
@@ -98,8 +106,8 @@ class MainDeps(
 )
 
 /**
- * Área logada: barra superior azul-marinho, navegação inferior (Painel, Usuários, Ações, Grupos,
- * Atividade) e as telas internas. Somente leitura até "Permitir alterações" (F3-08), que vive
+ * Área logada: barra superior azul-marinho, navegação inferior (Painel, Usuários, Senhas, Códigos,
+ * Ações; F4-05) e as telas internas (Grupos e Atividade são internas desde a Fase 4). Somente leitura até "Permitir alterações" (F3-08), que vive
  * num ViewModel deste store: some no bloqueio e o app volta ao somente leitura.
  *
  * Os ViewModels (repositório em memória, navegação, busca, registro) ficam num ViewModelStore
@@ -125,7 +133,11 @@ fun MainShell(
     DisposableEffect(holder) {
         onDispose {
             // Girar a tela recria a Activity sem sair da área logada: os dados ficam.
-            if (activity?.isChangingConfigurations != true) holder.clear()
+            // Bloqueio, logoff, sessão expirada: nenhum segredo revelado sobrevive (contrato 9.5).
+            if (activity?.isChangingConfigurations != true) {
+                holder.clear()
+                RevealedSecrets.clearAll()
+            }
         }
     }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
@@ -135,6 +147,9 @@ fun MainShell(
         val callLogVm = viewModel { CallLogViewModel(deps.callLog.asSource()) }
         val writesVm = viewModel { WritesViewModel(deps.gateway) }
         val activityVm = viewModel { ActivityViewModel(deps.activityLog.asSource()) }
+        val codesVm = viewModel {
+            CodesViewModel(deps.gateway, onSessionExpired = repo::reportSessionExpired, onResourceGone = repo::onResourceGone)
+        }
         MainShellContent(
             deps = deps,
             repo = repo,
@@ -143,6 +158,7 @@ fun MainShell(
             callLogVm = callLogVm,
             writesVm = writesVm,
             activityVm = activityVm,
+            codesVm = codesVm,
             onLockNow = onLockNow,
             onSessionExpired = onSessionExpired,
             onSignOut = onSignOut,
@@ -189,12 +205,15 @@ private fun MainShellContent(
     callLogVm: CallLogViewModel,
     writesVm: WritesViewModel,
     activityVm: ActivityViewModel,
+    codesVm: CodesViewModel,
     onLockNow: () -> Unit,
     onSessionExpired: () -> Unit,
     onSignOut: () -> Unit,
     onExpectExternal: () -> Unit,
 ) {
     val nav by navigator.state.collectAsState()
+    val passwords by repo.passwords.collectAsState()
+    val serverInfo by repo.serverInfo.collectAsState()
     val users by repo.users.collectAsState()
     val groups by repo.groups.collectAsState()
     val me by repo.me.collectAsState()
@@ -263,6 +282,12 @@ private fun MainShellContent(
     // Rolagem das listas mantida ao trocar de aba (F2-07 item 7).
     val usersList = rememberLazyListState()
     val groupsList = rememberLazyListState()
+    val codesList = rememberLazyListState()
+
+    // Fase 4 (contrato 9.4/9.5): o que as telas de senha de A recebem, criado uma vez.
+    val passwordsDeps = remember(deps.gateway, deps.clipboard, repo) {
+        PasswordsDeps(deps.gateway, deps.clipboard, repo)
+    }
 
     BackHandler(enabled = nav.canGoBack) { navigator.back() }
 
@@ -316,7 +341,7 @@ private fun MainShellContent(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             NavyTopBar(
-                title = screenTitle(nav, groups.data),
+                title = screenTitle(nav, groups.data, passwords.data),
                 subtitle = if (host != null) stringResource(R.string.main_subtitle, host)
                 else stringResource(R.string.main_subtitle_no_host),
                 onBack = if (top != null) onBarBack else null,
@@ -341,7 +366,6 @@ private fun MainShellContent(
                     repo = repo,
                     usersVm = usersVm,
                     usersList = usersList,
-                    groupsList = groupsList,
                     meUser = meUser,
                     openUsers = openUsers,
                     openUser = openUser,
@@ -358,8 +382,11 @@ private fun MainShellContent(
                     onInvite = openInvite,
                     activityVm = activityVm,
                     recentActivity = activity.recent,
-                    onExpectExternal = onExpectExternal,
                     actionsDeps = actionsDeps,
+                    passwordsDeps = passwordsDeps,
+                    codesVm = codesVm,
+                    codesList = codesList,
+                    onMessage = showMessage,
                 )
                 is MainScreen.UserDetail -> {
                     LaunchedEffect(Unit) { repo.ensureGroups() }
@@ -406,6 +433,25 @@ private fun MainShellContent(
                         onOpenUser = openUser,
                     )
                 }
+                MainScreen.Groups -> {
+                    LaunchedEffect(Unit) {
+                        repo.ensureGroups()
+                        repo.ensureUsers()
+                    }
+                    GroupsContent(
+                        groups = groups,
+                        onRefresh = repo::refreshGroups,
+                        onOpenGroup = { navigator.push(MainScreen.GroupDetail(it.id)) },
+                        listState = groupsList,
+                    )
+                }
+                MainScreen.Activity -> ActivityTab(activityVm, onExpectExternal)
+                is MainScreen.PasswordDetail -> PasswordDetailContent(
+                    deps = passwordsDeps,
+                    resourceId = top.resourceId,
+                    onOpenUser = { id -> navigator.push(MainScreen.UserDetail(id)) },
+                    onOpenGroup = { id -> navigator.push(MainScreen.GroupDetail(id)) },
+                )
                 MainScreen.Health -> {
                     LaunchedEffect(Unit) { repo.ensureHealth() }
                     HealthContent(health, onCheckAgain = repo::refreshHealth)
@@ -425,7 +471,10 @@ private fun MainShellContent(
                     writesBusy = writes.busy,
                     onWritesChange = setWrites,
                 )
-                MainScreen.About -> AboutContent()
+                MainScreen.About -> {
+                    LaunchedEffect(Unit) { repo.ensureServerInfo() }
+                    AboutContent(serverInfo = serverInfo)
+                }
                 MainScreen.CallLog -> {
                     LaunchedEffect(Unit) { callLogVm.open() }
                     val calls by callLogVm.state.collectAsState()
@@ -451,7 +500,6 @@ private fun TabRoot(
     repo: MainRepository,
     usersVm: UsersViewModel,
     usersList: LazyListState,
-    groupsList: LazyListState,
     meUser: User?,
     openUsers: (UserFilter) -> Unit,
     openUser: (User) -> Unit,
@@ -468,8 +516,11 @@ private fun TabRoot(
     onInvite: () -> Unit,
     activityVm: ActivityViewModel,
     recentActivity: List<ActivityEntry>,
-    onExpectExternal: () -> Unit,
     actionsDeps: UserActionsDeps,
+    passwordsDeps: PasswordsDeps,
+    codesVm: CodesViewModel,
+    codesList: LazyListState,
+    onMessage: (String) -> Unit,
 ) {
     when (tab) {
         MainTab.DASHBOARD -> {
@@ -482,12 +533,13 @@ private fun TabRoot(
                 onRefresh = repo::refreshDashboard,
                 onRetryUsers = repo::refreshUsers,
                 onOpenUsers = openUsers,
-                onOpenGroups = { navigator.openRoot(MainTab.GROUPS) },
+                onOpenGroups = { navigator.push(MainScreen.Groups) },
                 onOpenActions = { navigator.openRoot(MainTab.ACTIONS) },
                 onOpenHealth = { navigator.push(MainScreen.Health) },
                 recent = recentActivity,
                 now = Instant.now(),
-                onOpenActivity = { navigator.openRoot(MainTab.ACTIVITY) },
+                onOpenActivity = { navigator.push(MainScreen.Activity) },
+                onOpenPasswords = { navigator.openRoot(MainTab.PASSWORDS) },
             )
         }
         MainTab.USERS -> {
@@ -513,9 +565,9 @@ private fun TabRoot(
         }
         MainTab.ACTIONS -> ActionsContent(
             onOpenUsers = openUsers,
-            onOpenGroups = { navigator.openRoot(MainTab.GROUPS) },
+            onOpenGroups = { navigator.push(MainScreen.Groups) },
             onOpenHealth = { navigator.push(MainScreen.Health) },
-            onOpenActivity = { navigator.openRoot(MainTab.ACTIVITY) },
+            onOpenActivity = { navigator.push(MainScreen.Activity) },
             onOpenCallLog = { navigator.push(MainScreen.CallLog) },
             onLockNow = onLockNow,
             writesEnabled = writesEnabled,
@@ -525,34 +577,36 @@ private fun TabRoot(
             onEnableWrites = onEnableWrites,
             onDisableWrites = onDisableWrites,
         )
-        MainTab.GROUPS -> {
-            LaunchedEffect(Unit) {
-                repo.ensureGroups()
-                repo.ensureUsers()
-            }
-            GroupsContent(
-                groups = groups,
-                onRefresh = repo::refreshGroups,
-                onOpenGroup = { navigator.push(MainScreen.GroupDetail(it.id)) },
-                listState = groupsList,
-            )
-        }
-        MainTab.ACTIVITY -> ActivityTab(activityVm, onExpectExternal)
+        MainTab.PASSWORDS -> PasswordsContent(
+            deps = passwordsDeps,
+            onOpenItem = { id -> navigator.push(MainScreen.PasswordDetail(id)) },
+        )
+        MainTab.CODES -> CodesContent(
+            deps = passwordsDeps,
+            vm = codesVm,
+            onOpenItem = { id -> navigator.push(MainScreen.PasswordDetail(id)) },
+            onMessage = onMessage,
+            listState = codesList,
+        )
     }
 }
 
 @Composable
-private fun screenTitle(nav: NavState, groups: List<Group>?): String =
+private fun screenTitle(nav: NavState, groups: List<Group>?, passwords: PasswordData?): String =
     when (val top = nav.top) {
         null -> stringResource(
             when (nav.tab) {
                 MainTab.DASHBOARD -> R.string.main_tab_dashboard
                 MainTab.USERS -> R.string.main_tab_users
+                MainTab.PASSWORDS -> R.string.main_tab_passwords
+                MainTab.CODES -> R.string.main_tab_codes
                 MainTab.ACTIONS -> R.string.main_title_actions
-                MainTab.GROUPS -> R.string.main_tab_groups
-                MainTab.ACTIVITY -> R.string.main_tab_activity
             },
         )
+        MainScreen.Groups -> stringResource(R.string.main_tab_groups)
+        MainScreen.Activity -> stringResource(R.string.main_tab_activity)
+        is MainScreen.PasswordDetail -> passwordTitle(passwords, top.resourceId)
+            ?: stringResource(R.string.main_item_unnamed)
         is MainScreen.UserDetail -> stringResource(R.string.main_title_user)
         is MainScreen.GroupDetail -> groups?.firstOrNull { it.id == top.groupId }
             ?.let { stringResource(R.string.main_title_group, it.name) }
@@ -611,9 +665,9 @@ private fun BottomBar(current: MainTab, onSelect: (MainTab) -> Unit) {
     val items = listOf(
         TabItem(MainTab.DASHBOARD, Icons.Outlined.Home, R.string.main_tab_dashboard),
         TabItem(MainTab.USERS, Icons.Outlined.Person, R.string.main_tab_users),
+        TabItem(MainTab.PASSWORDS, MainIcons.Key, R.string.main_tab_passwords),
+        TabItem(MainTab.CODES, MainIcons.Timer, R.string.main_tab_codes),
         TabItem(MainTab.ACTIONS, PassIcons.Grid, R.string.main_tab_actions),
-        TabItem(MainTab.GROUPS, PassIcons.Group, R.string.main_tab_groups),
-        TabItem(MainTab.ACTIVITY, PassIcons.Clock, R.string.main_tab_activity),
     )
     Column {
         HorizontalDivider(color = PassGestorTheme.colors.line)

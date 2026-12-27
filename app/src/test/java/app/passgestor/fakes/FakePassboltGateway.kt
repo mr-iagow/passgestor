@@ -1,6 +1,12 @@
 package app.passgestor.fakes
 
 import app.passgestor.data.CoreException
+import app.passgestor.data.Folder
+import app.passgestor.data.Permission
+import app.passgestor.data.Resource
+import app.passgestor.data.SecretData
+import app.passgestor.data.ServerInfo
+import app.passgestor.data.TotpCode
 import app.passgestor.data.ErrorKind
 import app.passgestor.data.Group
 import app.passgestor.data.GroupMember
@@ -306,6 +312,54 @@ class FakePassboltGateway : PassboltGateway {
         val failure = if (writeResults.isNotEmpty()) writeResults.removeFirst() else writeError
         if (failure != null) raise(failure)
     }
+
+    // ---------------------------------------------------------------- Fase 4 (leitura de senhas)
+
+    var resources: List<Resource> = emptyList()
+    var folders: List<Folder> = emptyList()
+    /** Permissões por id de item; ausente = lista vazia. */
+    var permissions: Map<String, List<Permission>> = emptyMap()
+    /** Segredos por id de item; ausente = RESOURCE_GONE. */
+    var secrets: Map<String, SecretData> = emptyMap()
+    /** Códigos por id de item; ausente = TOTP_INVALID. */
+    var totp: Map<String, TotpCode> = emptyMap()
+    var server: ServerInfo = ServerInfo("5.10.0", "CE")
+
+    /** Erro fixo por operação de leitura da Fase 4 (chave = nome do método). */
+    val readErrors: MutableMap<String, Throwable> = mutableMapOf()
+    /** Quantas vezes cada id foi decifrado em [getSecret] (sem cache, F4-08). */
+    val secretReads: MutableList<String> = mutableListOf()
+
+    private suspend fun read(op: String) {
+        calls += op
+        awaitGate()
+        if (strict && !loggedIn) raise(error(ErrorKind.SESSION_EXPIRED, "faça login"))
+        readErrors[op]?.let { raise(it) }
+    }
+
+    override suspend fun listResources(): List<Resource> { read("listResources"); return resources }
+
+    override suspend fun listFolders(): List<Folder> { read("listFolders"); return folders }
+
+    override suspend fun resourcePermissions(id: String): List<Permission> {
+        read("resourcePermissions"); return permissions[id].orEmpty()
+    }
+
+    override suspend fun getSecret(id: String): SecretData {
+        read("getSecret")
+        secretReads += id
+        return secrets[id] ?: raise(error(ErrorKind.RESOURCE_GONE, "item removido"))
+    }
+
+    override suspend fun totpCode(id: String): TotpCode {
+        read("totpCode"); return totp[id] ?: raise(error(ErrorKind.TOTP_INVALID, "sem TOTP"))
+    }
+
+    override suspend fun totpCodes(): List<TotpCode> {
+        read("totpCodes"); return resources.filter { it.hasTotp }.mapNotNull { totp[it.id] }
+    }
+
+    override suspend fun serverInfo(): ServerInfo { read("serverInfo"); return server }
 
     override fun drainCalls(): String {
         drainCallsCalls++
