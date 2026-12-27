@@ -49,9 +49,10 @@ sealed interface AccessRoute {
  *   Desbloqueio (ou Setup, sem conta guardada).
  * - Sessão expirada → Desbloqueio com aviso (ou Setup, sem conta guardada).
  * - Sair e apagar chave → `logout` (até [signOutTimeoutMillis]), `vault.wipe()`,
- *   [clearCallLog], Setup.
+ *   [clearCallLog], [clearActivityLog], Setup.
  *
  * @param clearCallLog apaga o registro de chamadas (esperando as gravações pendentes).
+ * @param clearActivityLog apaga a atividade deste aparelho (F3-05 item 12).
  * @param onSessionClosed chamado na thread principal sempre que a sessão aberta termina
  *   (bloqueio, sessão expirada, sair), inclusive com o app em segundo plano, quando a
  *   composição está pausada: a raiz limpa ali o ViewModelStore do `MainShell` (dados da
@@ -67,6 +68,7 @@ class AccessViewModel(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val signOutTimeoutMillis: Long = SIGN_OUT_TIMEOUT_MILLIS,
     private val onSessionClosed: () -> Unit = {},
+    private val clearActivityLog: suspend () -> Unit = {},
 ) : ViewModel(scope) {
 
     private val _route = MutableStateFlow<AccessRoute>(AccessRoute.Busy)
@@ -144,6 +146,7 @@ class AccessViewModel(
                     // Vault.wipe() não lança; por garantia, segue para apagar o registro.
                 }
                 clearLogQuietly()
+                clearActivityQuietly()
                 if (!logoutJob.isCompleted) {
                     // A chamada de logout terminou depois: apaga o registro de novo, se o
                     // usuário ainda não começou outra tentativa (token deste "Sair").
@@ -154,6 +157,8 @@ class AccessViewModel(
                             if (lateLogClearToken == token) {
                                 lateLogClearToken = null
                                 clearLogQuietly()
+                                // M1 (revisão da Fase 3): reforço da época do ActivityLog.
+                                clearActivityQuietly()
                             }
                         }
                     }
@@ -284,6 +289,16 @@ class AccessViewModel(
             throw e
         } catch (_: Exception) {
             // O registro é só histórico; falha ao apagar não impede sair.
+        }
+    }
+
+    private suspend fun clearActivityQuietly() {
+        try {
+            clearActivityLog()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Mesmo critério do registro de chamadas: falha ao apagar não impede sair.
         }
     }
 

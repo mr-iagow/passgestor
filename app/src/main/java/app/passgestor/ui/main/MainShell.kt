@@ -2,6 +2,14 @@ package app.passgestor.ui.main
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,23 +61,36 @@ import app.passgestor.data.Group
 import app.passgestor.data.Health
 import app.passgestor.data.PassboltGateway
 import app.passgestor.data.User
+import androidx.fragment.app.FragmentActivity
+import app.passgestor.security.ActivityEntry
+import app.passgestor.security.ActivityLog
+import app.passgestor.security.VaultResult
 import app.passgestor.security.CallLog
 import app.passgestor.security.StoredAccount
 import app.passgestor.ui.components.NavyTopBar
 import app.passgestor.ui.components.PassIcons
 import app.passgestor.ui.theme.AppearanceStore
 import app.passgestor.ui.theme.PassGestorTheme
+import app.passgestor.ui.users.EditUserContent
+import app.passgestor.ui.users.InviteUserContent
+import app.passgestor.ui.users.UserActionsDeps
 import app.passgestor.ui.users.UserDetailContent
 import app.passgestor.ui.users.UserFilter
 import app.passgestor.ui.users.UsersContent
 import app.passgestor.ui.users.UsersUiState
 import app.passgestor.ui.users.UsersViewModel
+import java.time.Instant
 import java.time.LocalDate
 
 /** Dependências da área logada (docs/CONTRATO.md 5.6). */
 class MainDeps(
     val gateway: PassboltGateway,
     val callLog: CallLog,
+    val activityLog: ActivityLog,  // Fase 3: A grava após cada escrita; B lista e exporta
+    /** F3-08: false sem conta guardada ou sem biometria (interruptor desabilitado). */
+    val canConfirmWrites: Boolean,
+    /** F3-08: prompt biométrico de "Permitir alterações" (Vault.confirmWrites). */
+    val confirmWrites: suspend (FragmentActivity) -> VaultResult<Unit>,
     val account: StoredAccount?,   // host, fingerprint (exibir), nome
     val appearance: AppearanceStore,
     val autoLockMinutes: Int = 2,
@@ -78,7 +99,8 @@ class MainDeps(
 
 /**
  * Área logada: barra superior azul-marinho, navegação inferior (Painel, Usuários, Ações, Grupos,
- * Atividade) e as telas internas, todas somente leitura (Fase 2).
+ * Atividade) e as telas internas. Somente leitura até "Permitir alterações" (F3-08), que vive
+ * num ViewModel deste store: some no bloqueio e o app volta ao somente leitura.
  *
  * Os ViewModels (repositório em memória, navegação, busca, registro) ficam num ViewModelStore
  * próprio deste composable: sobrevivem a girar a tela e são descartados quando ele sai de
@@ -90,6 +112,7 @@ fun MainShell(
     onLockNow: () -> Unit,          // "Bloquear agora"
     onSessionExpired: () -> Unit,   // SESSION_EXPIRED em qualquer aba → A vai ao Desbloqueio
     onSignOut: () -> Unit,          // depois da confirmação (com aviso do registro) em Ajustes
+    onExpectExternal: () -> Unit = {}, // antes do seletor do CSV (AutoLock.expectExternal; A liga)
 ) {
     val holder: ShellStoreHolder = viewModel(key = SHELL_KEY) { ShellStoreHolder() }
     val store = holder.storeFor(deps.sessionId)
@@ -110,7 +133,21 @@ fun MainShell(
         val navigator = viewModel { MainNavigator() }
         val usersVm = viewModel { UsersViewModel() }
         val callLogVm = viewModel { CallLogViewModel(deps.callLog.asSource()) }
-        MainShellContent(deps, repo, navigator, usersVm, callLogVm, onLockNow, onSessionExpired, onSignOut)
+        val writesVm = viewModel { WritesViewModel(deps.gateway) }
+        val activityVm = viewModel { ActivityViewModel(deps.activityLog.asSource()) }
+        MainShellContent(
+            deps = deps,
+            repo = repo,
+            navigator = navigator,
+            usersVm = usersVm,
+            callLogVm = callLogVm,
+            writesVm = writesVm,
+            activityVm = activityVm,
+            onLockNow = onLockNow,
+            onSessionExpired = onSessionExpired,
+            onSignOut = onSignOut,
+            onExpectExternal = onExpectExternal,
+        )
     }
 }
 
@@ -150,9 +187,12 @@ private fun MainShellContent(
     navigator: MainNavigator,
     usersVm: UsersViewModel,
     callLogVm: CallLogViewModel,
+    writesVm: WritesViewModel,
+    activityVm: ActivityViewModel,
     onLockNow: () -> Unit,
     onSessionExpired: () -> Unit,
     onSignOut: () -> Unit,
+    onExpectExternal: () -> Unit,
 ) {
     val nav by navigator.state.collectAsState()
     val users by repo.users.collectAsState()
@@ -163,9 +203,62 @@ private fun MainShellContent(
     val usersUi by usersVm.state.collectAsState()
     val appearance by deps.appearance.mode.collectAsState()
     val currentOnExpired by rememberUpdatedState(onSessionExpired)
+    val currentOnSignOut by rememberUpdatedState(onSignOut)
+    val writes by writesVm.state.collectAsState()
+    val writesEnabled by writesVm.enabled.collectAsState()
+    val activity by activityVm.state.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val resources = LocalContext.current.resources
+    val fragmentActivity = LocalActivity.current as? FragmentActivity
 
     LaunchedEffect(repo) { repo.start() }
     LaunchedEffect(expired) { if (expired) currentOnExpired() }
+    LaunchedEffect(writes.sessionExpired) { if (writes.sessionExpired) currentOnExpired() }
+    // Modo desligado (botão, bloqueio, sessão nova): nenhuma tela de escrita fica aberta (C11).
+    LaunchedEffect(writesEnabled) { if (!writesEnabled) navigator.dropWriteScreens() }
+    // Mensagens de uma vez: consome e mostra no escopo da tela (consumir muda a chave do efeito).
+    val showMessage: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
+    LaunchedEffect(writes.notice) {
+        val notice = writes.notice ?: return@LaunchedEffect
+        writesVm.consumeNotice()
+        showMessage(resources.getString(notice.textRes()))
+    }
+    LaunchedEffect(activity.exportResult) {
+        val result = activity.exportResult ?: return@LaunchedEffect
+        activityVm.consumeExportResult()
+        showMessage(
+            when (result) {
+                is ExportResult.Saved ->
+                    resources.getQuantityString(R.plurals.main_activity_exported, result.lines, result.lines)
+                ExportResult.Failed -> resources.getString(R.string.main_activity_export_failed)
+            },
+        )
+    }
+
+    // F3-08 item 2: só com Ok o núcleo sai do somente leitura (WritesViewModel).
+    val enableWrites: () -> Unit = {
+        if (deps.canConfirmWrites) {
+            writesVm.enable {
+                if (fragmentActivity != null) deps.confirmWrites(fragmentActivity) else VaultResult.Error
+            }
+        }
+    }
+    val setWrites: (Boolean) -> Unit = { on -> if (on) enableWrites() else writesVm.disable() }
+
+    if (writes.invalidated) {
+        // Biometria trocada: o cofre já foi apagado (F2-05 item 6). Sem opção de ignorar.
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.main_writes_invalidated_title)) },
+            text = { Text(stringResource(R.string.main_writes_invalidated_text)) },
+            confirmButton = {
+                TextButton(onClick = { currentOnSignOut() }) {
+                    Text(stringResource(R.string.main_writes_invalidated_ok))
+                }
+            },
+        )
+    }
 
     // Rolagem das listas mantida ao trocar de aba (F2-07 item 7).
     val usersList = rememberLazyListState()
@@ -181,6 +274,30 @@ private fun MainShellContent(
     }
     val openUser: (User) -> Unit = { navigator.push(MainScreen.UserDetail(it.id)) }
     val top = nav.top
+
+    // O que as telas de escrita de A recebem (contrato 7.4).
+    val actionsDeps = remember(deps, meUser, repo) {
+        UserActionsDeps(
+            gateway = deps.gateway,
+            activityLog = deps.activityLog,
+            actor = meUser,
+            reloadUsers = repo::refreshUsers,
+            onSessionExpired = { currentOnExpired() },
+            onMessage = showMessage,
+        )
+    }
+    // Sucesso de convidar, suspender ou reativar: volta a Usuários, filtro Todos (F3-01, F3-03, F3-04).
+    val doneToUsers: () -> Unit = {
+        usersVm.openWith(UserFilter.ALL)
+        navigator.finishTo(MainTab.USERS)
+    }
+    val openInvite: () -> Unit = { navigator.push(MainScreen.InviteUser) }
+    // A seta da barra passa pelo dispatcher: a tela de escrita de A bloqueia o "Voltar" durante
+    // a chamada (C12) com o próprio BackHandler, e isso vale para a seta também.
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val onBarBack: () -> Unit = {
+        if (backDispatcher != null) backDispatcher.onBackPressed() else navigator.back()
+    }
 
     if (top == MainScreen.SignOut) {
         Box(
@@ -202,12 +319,13 @@ private fun MainShellContent(
                 title = screenTitle(nav, groups.data),
                 subtitle = if (host != null) stringResource(R.string.main_subtitle, host)
                 else stringResource(R.string.main_subtitle_no_host),
-                onBack = if (top != null) ({ navigator.back() }) else null,
+                onBack = if (top != null) onBarBack else null,
             ) {
                 AvatarButton(accountInitials(meUser, account)) { navigator.push(MainScreen.Settings) }
             }
         },
         bottomBar = { BottomBar(nav.tab, navigator::select) },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(
             Modifier
@@ -233,6 +351,15 @@ private fun MainShellContent(
                     groups = groups,
                     health = health,
                     usersUi = usersUi,
+                    writesEnabled = writesEnabled,
+                    writesBusy = writes.busy,
+                    onEnableWrites = enableWrites,
+                    onDisableWrites = writesVm::disable,
+                    onInvite = openInvite,
+                    activityVm = activityVm,
+                    recentActivity = activity.recent,
+                    onExpectExternal = onExpectExternal,
+                    actionsDeps = actionsDeps,
                 )
                 is MainScreen.UserDetail -> {
                     LaunchedEffect(Unit) { repo.ensureGroups() }
@@ -243,6 +370,26 @@ private fun MainShellContent(
                         groups = groups,
                         onRetryGroups = repo::refreshGroups,
                         onOpenGroup = { navigator.push(MainScreen.GroupDetail(it.id)) },
+                        writesEnabled = writesEnabled && meUser != null, // B1: sem me() não dá para esconder a própria conta
+                        actions = actionsDeps,
+                        onEdit = { navigator.push(MainScreen.EditUser(top.userId)) },
+                        onDoneToUsers = doneToUsers,
+                    )
+                }
+                MainScreen.InviteUser -> if (writesEnabled) {
+                    InviteUserContent(
+                        deps = actionsDeps,
+                        users = users.data,
+                        onDone = doneToUsers,
+                        onOpenUser = { id -> navigator.push(MainScreen.UserDetail(id)) },
+                    )
+                }
+                is MainScreen.EditUser -> if (writesEnabled) {
+                    LaunchedEffect(Unit) { repo.ensureUsers() }
+                    EditUserContent(
+                        deps = actionsDeps,
+                        user = users.data?.firstOrNull { it.id == top.userId },
+                        onDone = { navigator.back() },
                     )
                 }
                 is MainScreen.GroupDetail -> {
@@ -273,6 +420,10 @@ private fun MainShellContent(
                     onOpenCallLog = { navigator.push(MainScreen.CallLog) },
                     onOpenAbout = { navigator.push(MainScreen.About) },
                     onSignOut = { navigator.push(MainScreen.SignOut) },
+                    writesEnabled = writesEnabled,
+                    canConfirmWrites = deps.canConfirmWrites,
+                    writesBusy = writes.busy,
+                    onWritesChange = setWrites,
                 )
                 MainScreen.About -> AboutContent()
                 MainScreen.CallLog -> {
@@ -310,20 +461,35 @@ private fun TabRoot(
     groups: Loadable<List<Group>>,
     health: Loadable<Health>,
     usersUi: UsersUiState,
+    writesEnabled: Boolean,
+    writesBusy: Boolean,
+    onEnableWrites: () -> Unit,
+    onDisableWrites: () -> Unit,
+    onInvite: () -> Unit,
+    activityVm: ActivityViewModel,
+    recentActivity: List<ActivityEntry>,
+    onExpectExternal: () -> Unit,
+    actionsDeps: UserActionsDeps,
 ) {
     when (tab) {
-        MainTab.DASHBOARD -> DashboardContent(
-            today = LocalDate.now(),
-            name = greetingName(meUser, deps.account),
-            users = users,
-            health = health,
-            onRefresh = repo::refreshDashboard,
-            onRetryUsers = repo::refreshUsers,
-            onOpenUsers = openUsers,
-            onOpenGroups = { navigator.openRoot(MainTab.GROUPS) },
-            onOpenActions = { navigator.openRoot(MainTab.ACTIONS) },
-            onOpenHealth = { navigator.push(MainScreen.Health) },
-        )
+        MainTab.DASHBOARD -> {
+            LaunchedEffect(Unit) { activityVm.open() }
+            DashboardContent(
+                today = LocalDate.now(),
+                name = greetingName(meUser, deps.account),
+                users = users,
+                health = health,
+                onRefresh = repo::refreshDashboard,
+                onRetryUsers = repo::refreshUsers,
+                onOpenUsers = openUsers,
+                onOpenGroups = { navigator.openRoot(MainTab.GROUPS) },
+                onOpenActions = { navigator.openRoot(MainTab.ACTIONS) },
+                onOpenHealth = { navigator.push(MainScreen.Health) },
+                recent = recentActivity,
+                now = Instant.now(),
+                onOpenActivity = { navigator.openRoot(MainTab.ACTIVITY) },
+            )
+        }
         MainTab.USERS -> {
             LaunchedEffect(Unit) { repo.ensureUsers() }
             UsersContent(
@@ -335,6 +501,14 @@ private fun TabRoot(
                 onRefresh = repo::refreshUsers,
                 onOpenUser = openUser,
                 listState = usersList,
+                writesEnabled = writesEnabled && meUser != null, // B1: sem me() não dá para esconder a própria conta
+                onInvite = onInvite,
+                groups = groups,
+                onNeedGroups = repo::ensureGroups,
+                onRetryGroups = repo::refreshGroups,
+                filterActions = usersVm,
+                actions = actionsDeps,
+                onEditUser = { navigator.push(MainScreen.EditUser(it.id)) },
             )
         }
         MainTab.ACTIONS -> ActionsContent(
@@ -344,6 +518,12 @@ private fun TabRoot(
             onOpenActivity = { navigator.openRoot(MainTab.ACTIVITY) },
             onOpenCallLog = { navigator.push(MainScreen.CallLog) },
             onLockNow = onLockNow,
+            writesEnabled = writesEnabled,
+            canConfirmWrites = deps.canConfirmWrites,
+            writesBusy = writesBusy,
+            onInvite = onInvite,
+            onEnableWrites = onEnableWrites,
+            onDisableWrites = onDisableWrites,
         )
         MainTab.GROUPS -> {
             LaunchedEffect(Unit) {
@@ -357,7 +537,7 @@ private fun TabRoot(
                 listState = groupsList,
             )
         }
-        MainTab.ACTIVITY -> ActivityContent()
+        MainTab.ACTIVITY -> ActivityTab(activityVm, onExpectExternal)
     }
 }
 
@@ -381,6 +561,8 @@ private fun screenTitle(nav: NavState, groups: List<Group>?): String =
         MainScreen.Settings -> stringResource(R.string.main_title_settings)
         MainScreen.About -> stringResource(R.string.main_title_about)
         MainScreen.CallLog -> stringResource(R.string.main_title_call_log)
+        MainScreen.InviteUser -> stringResource(R.string.main_title_invite)
+        is MainScreen.EditUser -> stringResource(R.string.main_title_edit_user)
         MainScreen.SignOut -> stringResource(R.string.main_settings_sign_out)
     }
 
@@ -412,6 +594,14 @@ private fun AvatarButton(initials: String, onClick: () -> Unit) {
             }
         }
     }
+}
+
+private fun WritesNotice.textRes(): Int = when (this) {
+    WritesNotice.TOO_MANY_ATTEMPTS -> R.string.main_writes_too_many
+    WritesNotice.BIOMETRIC_ERROR -> R.string.main_writes_biometric_error
+    WritesNotice.NO_BIOMETRIC -> R.string.main_settings_writes_unavailable
+    WritesNotice.ENABLE_FAILED -> R.string.main_writes_enable_failed
+    WritesNotice.DISABLE_FAILED -> R.string.main_writes_disable_failed
 }
 
 private data class TabItem(val tab: MainTab, val icon: ImageVector, val label: Int)

@@ -38,6 +38,37 @@ interface PassboltGateway {
      */
     suspend fun healthCheck(): Health
 
+    // ---------------------------------------------------------------- Fase 3 (escrita)
+    // Todas recusam com READ_ONLY enquanto [setReadOnly] não receber false nesta sessão.
+    // Nenhuma é repetida automaticamente (BACKLOG C12). Contrato: docs/CONTRATO.md, seção 7.
+
+    /**
+     * Liga (true) ou desliga (false) o somente leitura da sessão atual. Toda sessão nova
+     * (login, desbloqueio) começa em true. Sem sessão: lança SESSION_EXPIRED.
+     */
+    suspend fun setReadOnly(readOnly: Boolean)
+
+    /** Nomes dos papéis do servidor (ex.: "admin", "user"; "guest" não vem). */
+    suspend fun listRoles(): List<String>
+
+    /** Convida e devolve o id do usuário criado (pendente). */
+    suspend fun inviteUser(email: String, firstName: String, lastName: String, role: String): String
+
+    /** Altera nome, sobrenome e papel. O e-mail nunca muda. */
+    suspend fun updateUser(id: String, firstName: String, lastName: String, role: String)
+
+    /** Suspende o acesso (trava SELF_ACTION e LAST_ADMIN no núcleo). */
+    suspend fun suspendUser(id: String)
+
+    /** Reativa um usuário suspenso. */
+    suspend fun reactivateUser(id: String)
+
+    /** Reenvia o e-mail de ativação. Só pendente; outro estado: NOT_PENDING. */
+    suspend fun resendInvite(id: String)
+
+    /** Redefine o MFA. Plugin de MFA desligado no servidor: ACTION_UNAVAILABLE. */
+    suspend fun resetMfa(id: String)
+
     /**
      * Esvazia o registro de chamadas do núcleo (JSON `[CallEntry]`, docs/CONTRATO.md 5.5).
      * Chamar depois de cada operação, inclusive em erro, e gravar no `CallLog`.

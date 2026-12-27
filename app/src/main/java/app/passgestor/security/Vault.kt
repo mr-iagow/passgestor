@@ -7,6 +7,7 @@ import androidx.biometric.BiometricManager
 import androidx.fragment.app.FragmentActivity
 import app.passgestor.R
 import java.io.File
+import java.security.SecureRandom
 import java.security.UnrecoverableKeyException
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
@@ -66,6 +67,9 @@ sealed interface VaultResult<out T> {
  * - `pg.passphrase` (Keystore, AES-256/GCM, StrongBox quando houver): biometria forte a cada
  *   uso, invalidada se a biometria mudar. Cifra só a passphrase.
  * - `pg.key` (Keystore, sem autenticação): cifra o `.asc`.
+ * - `pg.confirm` (Keystore, mesma política de `pg.passphrase`): só autoriza "Permitir
+ *   alterações" ([confirmWrites]); não protege dado guardado. Criada no [save] ou, em cofre da
+ *   Fase 2, na primeira [confirmWrites]. Apagada junto com o cofre.
  * - Arquivos `versão|iv|cifrado` em `noBackupFilesDir`; AAD amarra cada arquivo à URL e à
  *   impressão digital guardadas (troca nas preferências invalida o cofre).
  * - [StoredAccount] em SharedPreferences privadas (sem segredo); gravadas por último, como
@@ -146,6 +150,13 @@ class Vault(context: Context) {
                     plain.fill(0)
                 }
                 val passKey = KeystoreKeys.generate(KeystoreKeys.ALIAS_PASSPHRASE, biometric = true, strongBox = true)
+                // F3-08: chave de confirmação junto, com a mesma biometria cadastrada. Se o
+                // aparelho recusar, o cofre segue válido e confirmWrites cria depois.
+                try {
+                    KeystoreKeys.generate(KeystoreKeys.ALIAS_CONFIRM, biometric = true, strongBox = true)
+                } catch (_: Exception) {
+                    KeystoreKeys.delete(KeystoreKeys.ALIAS_CONFIRM)
+                }
                 KeystoreKeys.encryptCipher(passKey)
             }
         } catch (e: CancellationException) {
@@ -282,6 +293,50 @@ class Vault(context: Context) {
         }
     }
 
+    /**
+     * Fase 3 (F3-08, contrato 7.3): confirma com a digital antes de "Permitir alterações".
+     * Operação criptográfica numa chave própria do Keystore (BIOMETRIC_STRONG por uso,
+     * invalidada por biometria nova), **sem** decifrar nem manter a passphrase.
+     * Sem conta guardada: NoAccount. Biometria trocada: apaga o cofre e devolve Invalidated.
+     *
+     * O prompt autoriza (CryptoObject) a cifra de um nonce aleatório com `pg.confirm`; o
+     * resultado é descartado. Ok só depois de o Keystore executar essa operação, então um
+     * callback de sucesso forjado sem a digital não basta.
+     * Cofre da Fase 2 (sem `pg.confirm`): cria a chave aqui, depois de conferir que
+     * `pg.passphrase` ainda existe e não foi invalidada (sem decifrar nada).
+     */
+    suspend fun confirmWrites(activity: FragmentActivity): VaultResult<Unit> = mutex.withLock {
+        account() ?: return@withLock VaultResult.NoAccount
+
+        val cipher: Cipher = when (val r = withContext(Dispatchers.IO) { prepareConfirm() }) {
+            is VaultResult.Ok -> r.value
+            else -> return@withLock r.failure()
+        }
+
+        val authorized = when (val auth = BiometricAuth.authenticate(activity, confirmTexts(), cipher)) {
+            is VaultResult.Ok -> auth.value
+            else -> return@withLock auth.failure()
+        }
+
+        withContext(Dispatchers.IO) {
+            val nonce = ByteArray(CONFIRM_NONCE_BYTES).also(SecureRandom()::nextBytes)
+            try {
+                authorized.updateAAD(CONFIRM_AAD)
+                authorized.doFinal(nonce).fill(0)
+                VaultResult.Ok(Unit)
+            } catch (e: Exception) {
+                if (permanentFailure(e)) {
+                    wipeLocked()
+                    VaultResult.Invalidated
+                } else {
+                    VaultResult.Error
+                }
+            } finally {
+                nonce.fill(0)
+            }
+        }
+    }
+
     /** Apaga arquivos, preferências e as entradas do Keystore. Não lança. Não mexe no [CallLog]. */
     fun wipe() {
         wipeLocked()
@@ -316,6 +371,37 @@ class Vault(context: Context) {
         }
         KeystoreKeys.delete(KeystoreKeys.ALIAS_PASSPHRASE)
         KeystoreKeys.delete(KeystoreKeys.ALIAS_KEY)
+        KeystoreKeys.delete(KeystoreKeys.ALIAS_CONFIRM)
+    }
+
+    /**
+     * Cipher de cifra em `pg.confirm`, pronto para o prompt. Cria a chave se faltar (cofre da
+     * Fase 2). Mesma política de [permanentFailure]: chave invalidada ou `pg.passphrase`
+     * ausente apaga o cofre e devolve Invalidated; o resto devolve Error sem apagar.
+     */
+    private fun prepareConfirm(): VaultResult<Cipher> {
+        return try {
+            val passKey = KeystoreKeys.get(KeystoreKeys.ALIAS_PASSPHRASE)
+            if (passKey == null) {
+                wipeLocked()
+                return VaultResult.Invalidated
+            }
+            val confirmKey = KeystoreKeys.get(KeystoreKeys.ALIAS_CONFIRM) ?: run {
+                // Só inicia uma cifra com pg.passphrase para o Keystore acusar invalidação
+                // (biometria trocada) antes de criar pg.confirm com a biometria atual. Nada é
+                // decifrado; a operação é abandonada.
+                KeystoreKeys.encryptCipher(passKey)
+                KeystoreKeys.generate(KeystoreKeys.ALIAS_CONFIRM, biometric = true, strongBox = true)
+            }
+            VaultResult.Ok(KeystoreKeys.encryptCipher(confirmKey))
+        } catch (e: Exception) {
+            if (permanentFailure(e)) {
+                wipeLocked()
+                VaultResult.Invalidated
+            } else {
+                VaultResult.Error
+            }
+        }
     }
 
     /** Leitura de um arquivo do cofre, separando corrompido (apaga) de falha de IO (tenta de novo). */
@@ -444,7 +530,15 @@ class Vault(context: Context) {
         appContext.getString(R.string.security_save_negative),
     )
 
+    private fun confirmTexts() = BiometricAuth.Texts(
+        appContext.getString(R.string.security_confirm_title),
+        appContext.getString(R.string.security_confirm_subtitle),
+        appContext.getString(R.string.security_confirm_negative),
+    )
+
     private companion object {
+        const val CONFIRM_NONCE_BYTES = 32
+        val CONFIRM_AAD = "passgestor/confirm-writes/v1".toByteArray(Charsets.UTF_8)
         const val DIR = "vault"
         const val FILE_KEY = "key.bin"
         const val FILE_PASSPHRASE = "passphrase.bin"

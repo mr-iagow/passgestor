@@ -176,6 +176,7 @@ class FakePassboltGateway : PassboltGateway {
         val failure = if (loginResults.isNotEmpty()) loginResults.removeFirst() else loginError
         if (failure != null) raise(failure)
         loggedIn = true
+        readOnly = true
     }
 
     override suspend fun listUsers(): List<User> {
@@ -230,6 +231,82 @@ class FakePassboltGateway : PassboltGateway {
         }
     }
 
+    // ---------------------------------------------------------------- Fase 3 (escrita)
+    // Esboço do orquestrador; o agente de testes amplia. Imita o núcleo: sem login,
+    // SESSION_EXPIRED (strict); em somente leitura, READ_ONLY sem "chegar ao servidor".
+
+    /** Estado do somente leitura da sessão falsa; login novo volta a true. */
+    var readOnly: Boolean = true
+
+    /** Papéis devolvidos por [listRoles]. */
+    var roles: List<String> = listOf("admin", "user")
+    var listRolesError: Throwable? = null
+
+    /** Id devolvido por [inviteUser]. */
+    var invitedId: String = "id-convidado"
+
+    /** Resultados das escritas em ordem (null = sucesso); esvaziada, vale [writeError]. */
+    val writeResults: ArrayDeque<Throwable?> = ArrayDeque()
+    var writeError: Throwable? = null
+
+    /** Escritas que passaram do somente leitura, em ordem (ex.: `Write("suspendUser", listOf(id))`). */
+    data class Write(val op: String, val args: List<String>)
+    val writes = mutableListOf<Write>()
+
+    /** Valores pedidos a [setReadOnly], em ordem (inclusive os que falharam). */
+    val readOnlyRequests = mutableListOf<Boolean>()
+
+    /** Resultados de [setReadOnly] em ordem (null = sucesso); esvaziada, vale [setReadOnlyError]. */
+    val setReadOnlyResults: ArrayDeque<Throwable?> = ArrayDeque()
+    var setReadOnlyError: Throwable? = null
+
+    /** Escritas que chegaram ao núcleo falso, aceitas ou recusadas com READ_ONLY (nomes de [WRITE_OPS]). */
+    val writeAttempts: List<String> get() = calls.filter { it in WRITE_OPS }
+
+    override suspend fun setReadOnly(readOnly: Boolean) {
+        calls += "setReadOnly"
+        readOnlyRequests += readOnly
+        awaitGate()
+        if (strict && !loggedIn) raise(error(ErrorKind.SESSION_EXPIRED, "faça login"))
+        val failure = if (setReadOnlyResults.isNotEmpty()) setReadOnlyResults.removeFirst() else setReadOnlyError
+        if (failure != null) raise(failure)
+        this.readOnly = readOnly
+    }
+
+    override suspend fun listRoles(): List<String> {
+        calls += "listRoles"
+        awaitGate()
+        if (strict && !loggedIn) raise(error(ErrorKind.SESSION_EXPIRED, "faça login"))
+        listRolesError?.let { raise(it) }
+        return roles
+    }
+
+    override suspend fun inviteUser(email: String, firstName: String, lastName: String, role: String): String {
+        write("inviteUser", email, firstName, lastName, role)
+        return invitedId
+    }
+
+    override suspend fun updateUser(id: String, firstName: String, lastName: String, role: String) =
+        write("updateUser", id, firstName, lastName, role)
+
+    override suspend fun suspendUser(id: String) = write("suspendUser", id)
+
+    override suspend fun reactivateUser(id: String) = write("reactivateUser", id)
+
+    override suspend fun resendInvite(id: String) = write("resendInvite", id)
+
+    override suspend fun resetMfa(id: String) = write("resetMfa", id)
+
+    private suspend fun write(op: String, vararg args: String) {
+        calls += op
+        awaitGate()
+        if (strict && !loggedIn) raise(error(ErrorKind.SESSION_EXPIRED, "faça login"))
+        if (readOnly) raise(error(ErrorKind.READ_ONLY, "somente leitura"))
+        writes += Write(op, args.toList())
+        val failure = if (writeResults.isNotEmpty()) writeResults.removeFirst() else writeError
+        if (failure != null) raise(failure)
+    }
+
     override fun drainCalls(): String {
         drainCallsCalls++
         calls += "drainCalls"
@@ -260,6 +337,14 @@ class FakePassboltGateway : PassboltGateway {
         prepareCalls = 0; loginCalls = 0; listUsersCalls = 0; logoutCalls = 0; clearCalls = 0
         meCalls = 0; listGroupsCalls = 0; healthCheckCalls = 0; drainCallsCalls = 0
         prepareArgs.clear(); fingerprintsReceived.clear(); totpsReceived.clear(); calls.clear()
+        writes.clear(); readOnlyRequests.clear()
+    }
+
+    /** Loga a sessão falsa sem passar por prepare/login (somente leitura ligado, como sessão nova). */
+    fun forceLoggedIn() {
+        prepared = true
+        loggedIn = true
+        readOnly = true
     }
 
     private suspend fun awaitGate() {
@@ -274,6 +359,9 @@ class FakePassboltGateway : PassboltGateway {
     companion object {
         const val FINGERPRINT = "0123456789abcdef0123456789abcdef01234567"
         const val SERVER = "https://passbolt.example.com"
+
+        /** Funções de escrita do gateway (contrato 7.1), como aparecem em [calls]. */
+        val WRITE_OPS = setOf("inviteUser", "updateUser", "suspendUser", "reactivateUser", "resendInvite", "resetMfa")
 
         /** Erro já classificado, como o gateway real lança. */
         fun error(kind: ErrorKind, detail: String = kind.name.lowercase()) = CoreException(kind, detail)

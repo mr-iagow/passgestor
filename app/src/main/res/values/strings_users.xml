@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fase 3, dev-android A: Usuários, Detalhe, Convidar, Editar, filtro avançado e erros de escrita. -->
+<resources>
+    <!-- Erros de escrita (docs/CONTRATO.md 7.2; BACKLOG F3-09 item 5, C11, C12) -->
+    <string name="users_error_read_only">Modo somente leitura ligado. Ative em Ajustes &gt; Permitir alterações.</string>
+    <string name="users_error_self_action">Não é permitido alterar a própria conta pelo app.</string>
+    <string name="users_error_last_admin">%1$s é o último administrador ativo. Promova outro administrador antes.</string>
+    <string name="users_error_last_admin_generic">Este é o último administrador ativo. Promova outro administrador antes.</string>
+    <string name="users_error_unknown_role">Papel não existe mais no servidor. Atualize a lista.</string>
+    <string name="users_error_invalid_input">Dados recusados: %1$s.</string>
+    <string name="users_error_invalid_input_empty">Dados recusados pelo servidor.</string>
+    <string name="users_error_not_pending">Só dá para reenviar o convite a quem ainda não ativou a conta.</string>
+    <string name="users_error_action_unavailable">O servidor não permite esta ação.</string>
+    <string name="users_error_action_unavailable_mfa">O servidor não permite redefinir o MFA.</string>
+    <string name="users_error_action_unavailable_resend">O servidor não permite reenviar a ativação.</string>
+    <string name="users_error_no_response">Sem resposta do servidor. A alteração pode ou não ter sido feita. Confira na lista.</string>
+
+    <!-- Títulos (B usa na barra superior) -->
+    <string name="users_invite_title">Convidar usuário</string>
+    <string name="users_edit_title">Editar usuário</string>
+
+    <!-- Convidar (F3-01) -->
+    <string name="users_invite_button">+ Convidar</string>
+    <string name="users_invite_email_label">E-mail corporativo</string>
+    <string name="users_invite_email_placeholder">nome@empresa.com</string>
+    <string name="users_field_first_name">Nome</string>
+    <string name="users_field_last_name">Sobrenome</string>
+    <string name="users_field_role">Papel</string>
+    <string name="users_field_role_choose">Escolha um papel</string>
+    <string name="users_field_role_current">%1$s (atual)</string>
+    <string name="users_field_role_open">Abrir lista de papéis</string>
+    <string name="users_roles_loading">Carregando papéis</string>
+    <string name="users_roles_error">Não foi possível carregar os papéis.</string>
+    <string name="users_invite_note">A ativação é feita no computador, com a extensão.</string>
+    <string name="users_invite_send">Enviar convite</string>
+    <string name="users_invalid_email">E-mail inválido.</string>
+    <string name="users_invalid_first_name">Informe o nome.</string>
+    <string name="users_invalid_last_name">Informe o sobrenome.</string>
+    <string name="users_invite_exists">Já existe um usuário com este e-mail (%1$s).</string>
+    <string name="users_invite_open_user">Abrir usuário</string>
+    <string name="users_invite_done">Convite enviado para %1$s.</string>
+
+    <!-- Editar (F3-02) -->
+    <string name="users_edit_email_label">E-mail (não editável)</string>
+    <string name="users_edit_save">Salvar alterações</string>
+    <string name="users_edit_done">Alterações salvas.</string>
+    <string name="users_edit_promote_title">Tornar %1$s administrador?</string>
+    <string name="users_edit_promote_text">Ele poderá gerenciar todos os usuários do Passbolt.</string>
+    <string name="users_edit_promote_confirm">Tornar administrador</string>
+    <string name="users_edit_demote_title">Remover %1$s dos administradores?</string>
+    <string name="users_edit_demote_confirm">Remover</string>
+
+    <!-- Detalhe: ações (F3-03, F3-04, F3-06, F3-07) -->
+    <string name="users_detail_own">Esta é a sua conta. Alterações nela são feitas no Passbolt pelo computador.</string>
+    <string name="users_detail_actions">Ações</string>
+    <string name="users_detail_danger">Zona de risco</string>
+    <string name="users_action_edit">Editar dados e papel</string>
+    <string name="users_action_resend">Reenviar e-mail de ativação</string>
+    <string name="users_action_reset_mfa">Redefinir MFA</string>
+    <string name="users_action_suspend">Suspender acesso</string>
+    <string name="users_action_reactivate">Reativar acesso</string>
+    <string name="users_action_reactivate_hint">Ele volta a entrar com a mesma chave.</string>
+    <string name="users_suspend_title">Suspender %1$s?</string>
+    <string name="users_suspend_text">Ele perde o acesso até ser reativado. Nada é apagado.</string>
+    <string name="users_suspend_confirm">Suspender</string>
+    <string name="users_mfa_title">Redefinir o MFA de %1$s?</string>
+    <string name="users_mfa_text">As verificações em duas etapas dele serão removidas. No próximo acesso, o Passbolt pede para configurar de novo.</string>
+    <string name="users_mfa_confirm">Redefinir</string>
+    <string name="users_suspend_done">Acesso de %1$s suspenso.</string>
+    <string name="users_reactivate_done">Acesso de %1$s reativado.</string>
+    <string name="users_resend_done">Pedido de reenvio da ativação para %1$s enviado ao servidor.</string>
+    <string name="users_mfa_done">MFA de %1$s redefinido.</string>
+    <string name="users_action_busy">Aguardando o servidor</string>
+
+    <!-- Menu "⋮" por usuário na lista (F3-13) -->
+    <string name="users_menu_description">Ações de %1$s</string>
+    <string name="users_menu_edit">Editar</string>
+    <string name="users_menu_error_title">Não foi possível concluir</string>
+    <string name="users_menu_error_ok">OK</string>
+
+    <!-- Detalhe gravado na atividade (F3-05 item 2; pt-BR, sem texto do servidor) -->
+    <string name="users_activity_invite_role">papel %1$s</string>
+    <string name="users_activity_first_name">nome</string>
+    <string name="users_activity_last_name">sobrenome</string>
+    <string name="users_activity_role_change">papel %1$s → %2$s</string>
+    <string name="users_activity_separator">", "</string>
+
+    <!-- Filtro avançado (F3-12) -->
+    <string name="users_filters">Filtros</string>
+    <string name="users_filters_count">Filtros · %1$d</string>
+    <string name="users_filters_title">Filtros</string>
+    <string name="users_filters_status">Status</string>
+    <string name="users_filters_role">Papel</string>
+    <string name="users_filters_group">Grupo</string>
+    <string name="users_filters_last_access">Último acesso</string>
+    <string name="users_filters_no_group">Sem nenhum grupo</string>
+    <string name="users_filters_no_roles">Nenhum papel na lista.</string>
+    <string name="users_filters_no_groups">Nenhum grupo no servidor.</string>
+    <string name="users_filters_groups_error">Não foi possível carregar os grupos.</string>
+    <string name="users_filters_any">Qualquer</string>
+    <string name="users_filters_never">Nunca entrou</string>
+    <string name="users_filters_over_days">Sem acesso há mais de %1$d dias</string>
+    <string name="users_filters_apply">Aplicar (%1$d)</string>
+    <string name="users_filters_clear">Limpar</string>
+    <string name="users_chip_status">Status: %1$s</string>
+    <string name="users_chip_role">Papel: %1$s</string>
+    <string name="users_chip_group">Grupo: %1$s</string>
+    <string name="users_chip_last_access">Último acesso: %1$s</string>
+    <string name="users_chip_never">nunca entrou</string>
+    <string name="users_chip_over_days">mais de %1$d dias</string>
+    <string name="users_chip_remove">Tirar filtro %1$s</string>
+    <string name="users_chip_separator">", "</string>
+    <string name="users_filters_clear_all">Limpar tudo</string>
+    <plurals name="users_filters_counter">
+        <item quantity="one">%1$d de %2$d usuário</item>
+        <item quantity="many">%1$d de %2$d usuários</item>
+        <item quantity="other">%1$d de %2$d usuários</item>
+    </plurals>
+    <string name="users_filters_empty">Nenhum usuário com estes filtros.</string>
+    <string name="users_filters_empty_clear">Limpar filtros</string>
+</resources>

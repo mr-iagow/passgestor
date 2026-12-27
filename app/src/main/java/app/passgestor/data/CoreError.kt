@@ -16,6 +16,12 @@ enum class ErrorKind {
     UNKNOWN_ROLE,
     INVALID_INPUT,
 
+    /** resendInvite() em usuário que não está pendente. */
+    NOT_PENDING,
+
+    /** O servidor não oferece a ação (ex.: plugin de MFA desligado). Não é sessão expirada. */
+    ACTION_UNAVAILABLE,
+
     /** healthCheck() recusado ou em formato desconhecido: mostrar "indisponível". */
     HEALTH_UNAVAILABLE,
 
@@ -54,6 +60,8 @@ private val coded = mapOf(
     "INVALID_INPUT" to ErrorKind.INVALID_INPUT,
     "NO_SESSION" to ErrorKind.SESSION_EXPIRED,
     "HEALTH_UNAVAILABLE" to ErrorKind.HEALTH_UNAVAILABLE,
+    "NOT_PENDING" to ErrorKind.NOT_PENDING,
+    "ACTION_UNAVAILABLE" to ErrorKind.ACTION_UNAVAILABLE,
 )
 
 private val unreachableHints = listOf(

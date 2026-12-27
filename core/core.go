@@ -34,9 +34,12 @@ const (
 	codeRole        = "UNKNOWN_ROLE"
 	codeInput       = "INVALID_INPUT"
 	codeHealth      = "HEALTH_UNAVAILABLE"
+	codeNotPending  = "NOT_PENDING"
+	codeUnavailable = "ACTION_UNAVAILABLE"
 )
 
-const timeout = 30 * time.Second
+// timeout é variável só para os testes encurtarem; não muda em produção.
+var timeout = 30 * time.Second
 
 func fail(code, msg string) error { return errors.New(code + ": " + msg) }
 
@@ -46,6 +49,7 @@ type Session struct {
 	me       string
 	loggedIn bool
 	readOnly bool
+	vault    vault // Fase 4: parâmetros TOTP só na memória (phase4.go)
 }
 
 // NewSession abre a chave privada. Nada é enviado ao servidor ainda.
@@ -181,7 +185,9 @@ func (s *Session) verifyServer(ctx context.Context, serverKey string) error {
 // zerar a chave aberta sem o Logout HTTP da go-passbolt).
 // Não chamar ao mesmo tempo que outro método da mesma Session.
 func (s *Session) Close() {
+	s.vault.wipe()
 	if s.client != nil {
+		s.dropPendingKeys()
 		s.client.ClearCache()
 	}
 	s.client, s.me, s.loggedIn = nil, "", false
@@ -189,6 +195,8 @@ func (s *Session) Close() {
 
 // Logout encerra a sessão e apaga a chave da memória. A Session não é reutilizável.
 func (s *Session) Logout() error {
+	s.vault.wipe()
+	s.dropPendingKeys()
 	if !s.loggedIn {
 		return nil
 	}

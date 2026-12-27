@@ -40,6 +40,7 @@ import app.passgestor.data.ErrorKind
 import app.passgestor.data.Health
 import app.passgestor.data.HealthLevel
 import app.passgestor.data.User
+import app.passgestor.security.ActivityEntry
 import app.passgestor.ui.UiError
 import app.passgestor.ui.components.InlineError
 import app.passgestor.ui.components.ListRow
@@ -53,6 +54,7 @@ import app.passgestor.ui.theme.PassGestorTheme
 import app.passgestor.ui.users.UserFilter
 import app.passgestor.ui.users.countUsers
 import app.passgestor.ui.users.previewUsers
+import java.time.Instant
 import java.time.LocalDate
 
 /** Painel (F2-08): resumo de leitura ao abrir o app. */
@@ -70,6 +72,9 @@ fun DashboardContent(
     onOpenActions: () -> Unit,
     onOpenHealth: () -> Unit,
     modifier: Modifier = Modifier,
+    recent: List<ActivityEntry> = emptyList(),
+    now: Instant = Instant.now(),
+    onOpenActivity: () -> Unit = {},
 ) {
     val counts = users.data?.let(::countUsers)
     PullToRefreshBox(
@@ -168,7 +173,18 @@ fun DashboardContent(
 
             SectionHeader(stringResource(R.string.main_dash_section_recent))
             OutlinedCard(Modifier.padding(horizontal = 16.dp)) {
-                ListRow(title = stringResource(R.string.main_dash_recent_empty), divider = false)
+                // As 3 últimas do registro local, com "Ver tudo" (F3-05 item 10).
+                if (recent.isEmpty()) {
+                    ListRow(title = stringResource(R.string.main_dash_recent_empty), divider = false)
+                } else {
+                    recent.forEach { ActivityRow(it, now) }
+                    ListRow(
+                        title = stringResource(R.string.main_dash_recent_all),
+                        titleColor = MaterialTheme.colorScheme.tertiary,
+                        onClick = onOpenActivity,
+                        divider = false,
+                    )
+                }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -302,6 +318,8 @@ private fun DashboardPreviewFrame(users: Loadable<List<User>>, health: Loadable<
                 health = health,
                 onRefresh = {}, onRetryUsers = {}, onOpenUsers = {}, onOpenGroups = {},
                 onOpenActions = {}, onOpenHealth = {},
+                recent = previewActivity.take(3),
+                now = Instant.parse("2026-12-27T15:00:00Z"),
             )
         }
     }

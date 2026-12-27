@@ -23,6 +23,9 @@ internal object KeystoreKeys {
     const val ALIAS_PASSPHRASE = "pg.passphrase"
     const val ALIAS_KEY = "pg.key"
     const val ALIAS_CALL_LOG = "pg.calllog"
+    const val ALIAS_ACTIVITY = "pg.activity"
+    /** F3-08: só autoriza "Permitir alterações" (biometria forte por uso); não cifra dado guardado. */
+    const val ALIAS_CONFIRM = "pg.confirm"
 
     private fun keyStore(): KeyStore = KeyStore.getInstance(PROVIDER).apply { load(null) }
 

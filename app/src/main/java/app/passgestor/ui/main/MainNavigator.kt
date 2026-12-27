@@ -19,6 +19,15 @@ sealed interface MainScreen {
     data object About : MainScreen
     data object CallLog : MainScreen
 
+    /** "Convidar usuário" (F3-01), só com alterações permitidas. */
+    data object InviteUser : MainScreen
+
+    /** "Editar usuário" (F3-02), aberto pelo Detalhe. */
+    data class EditUser(val userId: String) : MainScreen
+
+    /** Só existe com "Permitir alterações" ligado (C11). */
+    val isWrite: Boolean get() = this is InviteUser || this is EditUser
+
     /** Confirmação "Sair deste aparelho?": sem barras (F2-07 item 4). */
     data object SignOut : MainScreen
 }
@@ -53,6 +62,21 @@ data class NavState(
         return copy(stacks = stacks + (tab to (stack + screen)))
     }
 
+    /**
+     * Fim de uma ação que "volta a Usuários" (convite, suspender, reativar): tira a tela atual
+     * da pilha da aba onde ela estava e abre a raiz de [target].
+     */
+    fun finishTo(target: MainTab): NavState {
+        val popped = if (stack.isEmpty()) this else copy(stacks = stacks + (tab to stack.dropLast(1)))
+        return popped.openRoot(target)
+    }
+
+    /** Telas de escrita (Convidar, Editar) fora de todas as pilhas: modo voltou a somente leitura. */
+    fun dropWriteScreens(): NavState {
+        val cleaned = stacks.mapValues { (_, list) -> list.filterNot(MainScreen::isWrite) }
+        return if (cleaned == stacks) this else copy(stacks = cleaned)
+    }
+
     /** "Voltar": tela interna → anterior; raiz de outra aba → Painel; Painel → null (sai do app). */
     fun back(): NavState? = when {
         stack.isNotEmpty() -> copy(stacks = stacks + (tab to stack.dropLast(1)))
@@ -77,6 +101,14 @@ class MainNavigator : ViewModel() {
 
     fun push(screen: MainScreen) {
         _state.value = _state.value.push(screen)
+    }
+
+    fun dropWriteScreens() {
+        _state.value = _state.value.dropWriteScreens()
+    }
+
+    fun finishTo(tab: MainTab) {
+        _state.value = _state.value.finishTo(tab)
     }
 
     /** true se tratou o "Voltar"; false: deixar o sistema fechar o app. */

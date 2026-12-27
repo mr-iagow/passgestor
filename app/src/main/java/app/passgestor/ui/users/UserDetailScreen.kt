@@ -1,5 +1,6 @@
 package app.passgestor.ui.users
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,7 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,9 +20,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.passgestor.R
@@ -27,7 +41,9 @@ import app.passgestor.data.ErrorKind
 import app.passgestor.data.Group
 import app.passgestor.data.GroupMember
 import app.passgestor.data.User
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.passgestor.ui.UiError
+import app.passgestor.ui.components.PrimaryButton
 import app.passgestor.ui.components.CenteredProgress
 import app.passgestor.ui.components.EmptyText
 import app.passgestor.ui.components.InitialsAvatar
@@ -44,10 +60,15 @@ import app.passgestor.ui.main.userGroups
 import app.passgestor.ui.theme.PassGestorTheme
 
 /**
- * Detalhe do usuário (F2-11), somente leitura: dados do usuário já carregado na lista e os
- * grupos dele (de `listGroups()`). Nenhuma ação aparece nesta fase.
+ * Detalhe do usuário (F2-11, F3-03/04/06/07): dados do usuário já carregado na lista, os grupos
+ * dele (de `listGroups()`) e, com alterações permitidas, as ações conforme o status (tabela
+ * "O que aparece na Fase 3"). Na própria conta nenhuma ação aparece (C14).
  *
  * @param user null: não está (mais) na lista; [usersLoading] mostra o indicador em vez do aviso.
+ * @param writesEnabled "Permitir alterações" ligado (B). Desligado: tela da Fase 2 (C11).
+ * @param actions dependências das escritas; null: sem ações (como desligado).
+ * @param onEdit "Editar dados e papel" (B abre MainScreen.EditUser).
+ * @param onDoneToUsers sucesso de suspender ou reativar: B volta a Usuários.
  */
 @Composable
 fun UserDetailContent(
@@ -58,7 +79,32 @@ fun UserDetailContent(
     onRetryGroups: () -> Unit,
     onOpenGroup: (Group) -> Unit,
     modifier: Modifier = Modifier,
+    writesEnabled: Boolean = false,
+    actions: UserActionsDeps? = null,
+    onEdit: () -> Unit = {},
+    onDoneToUsers: () -> Unit = {},
 ) {
+    // ViewModel por usuário no store do MainShell: o resultado chega mesmo trocando de aba (C15).
+    val vm: UserDetailActionsViewModel =
+        viewModel(key = DETAIL_KEY + ":" + user?.id.orEmpty()) { UserDetailActionsViewModel() }
+    val actionsState by vm.state.collectAsState()
+    // Resultado de uma ação iniciada em outra visita a esta tela: só a mensagem, sem sair dela.
+    var sawRunning by remember(vm) { mutableStateOf(false) }
+    SideEffect { if (actionsState.busy) sawRunning = true }
+    val resources = LocalResources.current
+    val currentDeps by rememberUpdatedState(actions)
+    val currentOnDone by rememberUpdatedState(onDoneToUsers)
+    LaunchedEffect(actionsState.done) {
+        val done = actionsState.done ?: return@LaunchedEffect
+        currentDeps?.onMessage?.invoke(detailDoneMessage(resources, done))
+        vm.consumeDone()
+        if (done.action.backToUsers && sawRunning) currentOnDone()
+        sawRunning = false
+    }
+    DiscardOnLeave(vm::discard)
+    // C12: "Voltar" ignorado durante a chamada.
+    BackHandler(enabled = actionsState.busy) {}
+
     if (user == null) {
         if (usersLoading) {
             CenteredProgress(modifier)
@@ -77,15 +123,129 @@ fun UserDetailContent(
         Header(user)
         if (self) {
             MessageCard(
-                text = stringResource(R.string.main_detail_own),
+                text = stringResource(R.string.users_detail_own),
                 tone = MessageTone.INFO,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
             )
         }
+        val deps = actions
+        val showActions = writesEnabled && deps != null && !self
+        val available = if (showActions) detailActions(user.status, self) else emptyList()
+        val busy = actionsState.busy
+        val onAction: (DetailAction) -> Unit = { a -> if (deps != null) vm.onAction(deps, user, a) }
+        if (showActions) {
+            if (DetailAction.REACTIVATE in available) {
+                ReactivateBlock(
+                    running = actionsState.running == DetailAction.REACTIVATE,
+                    enabled = !busy,
+                    onClick = { onAction(DetailAction.REACTIVATE) },
+                )
+            }
+            // Erro de ação sem confirmação (reativar, reenviar) ou de confirmação já fechada.
+            val error = actionsState.error
+            if (error != null && actionsState.confirm == null) {
+                WriteErrorCard(
+                    error = error,
+                    targetName = user.fullName,
+                    kind = writeKindOf(actionsState.errorAction),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                )
+            }
+            SectionHeader(stringResource(R.string.users_detail_actions))
+            ActionRow(stringResource(R.string.users_action_edit), enabled = !busy, onClick = onEdit)
+            if (DetailAction.RESEND_INVITE in available) {
+                ActionRow(
+                    stringResource(R.string.users_action_resend),
+                    enabled = !busy,
+                    running = actionsState.running == DetailAction.RESEND_INVITE,
+                    onClick = { onAction(DetailAction.RESEND_INVITE) },
+                )
+            }
+            if (DetailAction.RESET_MFA in available) {
+                ActionRow(
+                    stringResource(R.string.users_action_reset_mfa),
+                    enabled = !busy,
+                    onClick = { onAction(DetailAction.RESET_MFA) },
+                )
+            }
+        }
         SectionHeader(stringResource(R.string.main_detail_groups))
-        GroupsSection(user, groups, onRetryGroups, onOpenGroup)
+        // C12: durante a escrita os grupos não levam para fora da tela.
+        GroupsSection(user, groups, onRetryGroups, onOpenGroup = { if (!busy) onOpenGroup(it) })
+        if (DetailAction.SUSPEND in available) {
+            SectionHeader(stringResource(R.string.users_detail_danger))
+            ActionRow(
+                stringResource(R.string.users_action_suspend),
+                enabled = !busy,
+                danger = true,
+                onClick = { onAction(DetailAction.SUSPEND) },
+            )
+        }
         Spacer(Modifier.padding(bottom = 16.dp))
     }
+    val deps = actions
+    if (deps != null) {
+        DetailConfirmDialog(
+            state = actionsState,
+            targetName = user.fullName,
+            onConfirm = { vm.confirm(deps, user) },
+            onDismiss = vm::dismiss,
+        )
+    }
+}
+
+/** Prefixo da chave do ViewModel de ações (uma por usuário, no store do MainShell). */
+private const val DETAIL_KEY = "app.passgestor.ui.users.DetailActions"
+
+/** Usuário suspenso: "Reativar acesso" como botão principal (tela 16 do mockup). */
+@Composable
+private fun ReactivateBlock(running: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+        PrimaryButton(
+            text = stringResource(R.string.users_action_reactivate),
+            onClick = onClick,
+            enabled = enabled,
+            loading = running,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(R.string.users_action_reactivate_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Linha de ação; [danger] em vermelho ("Zona de risco"); [running] mostra carregando. */
+@Composable
+private fun ActionRow(
+    title: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    danger: Boolean = false,
+    running: Boolean = false,
+) {
+    val busyLabel = stringResource(R.string.users_action_busy)
+    ListRow(
+        title = title,
+        onClick = onClick,
+        enabled = enabled,
+        titleColor = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        showChevron = !running,
+        trailing = if (running) {
+            {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .semantics { contentDescription = busyLabel },
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else {
+            null
+        },
+    )
 }
 
 @Composable

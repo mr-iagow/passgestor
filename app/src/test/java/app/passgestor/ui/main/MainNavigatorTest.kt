@@ -3,6 +3,7 @@ package app.passgestor.ui.main
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -120,5 +121,96 @@ class MainNavigatorTest {
 
         nav.openRoot(MainTab.USERS)
         assertEquals(MainTab.USERS, nav.state.value.tab)
+    }
+
+    // ------------------------------------------------------------ Fase 3: telas de escrita
+
+    @Test
+    fun isWriteSoConvidarEEditar() {
+        assertTrue(MainScreen.InviteUser.isWrite)
+        assertTrue(MainScreen.EditUser("u1").isWrite)
+        for (screen in listOf(
+            MainScreen.UserDetail("u"), MainScreen.GroupDetail("g"), MainScreen.Health,
+            MainScreen.Settings, MainScreen.About, MainScreen.CallLog, MainScreen.SignOut,
+        )) {
+            assertFalse("$screen", screen.isWrite)
+        }
+    }
+
+    @Test
+    fun finishToTiraATelaAtualEAbreARaizDeUsuarios() {
+        // Suspender no Detalhe (aba Usuários): volta à raiz de Usuários.
+        val s = NavState().select(MainTab.USERS).push(MainScreen.UserDetail("u1"))
+        val r = s.finishTo(MainTab.USERS)
+        assertEquals(MainTab.USERS, r.tab)
+        assertNull(r.top)
+        assertTrue(r.stack.isEmpty())
+    }
+
+    @Test
+    fun finishToDeOutraAbaTiraSoATelaDeLa() {
+        // Convidar aberto pela Central (aba Ações), com Detalhe de grupo aberto em Grupos.
+        val s = NavState()
+            .select(MainTab.GROUPS).push(MainScreen.GroupDetail("g1"))
+            .select(MainTab.USERS).push(MainScreen.UserDetail("u9"))
+            .select(MainTab.ACTIONS).push(MainScreen.Health).push(MainScreen.InviteUser)
+        val r = s.finishTo(MainTab.USERS)
+        assertEquals(MainTab.USERS, r.tab)
+        assertNull("Usuários abre na raiz", r.top)
+        assertEquals("Ações perde só o Convidar", listOf<MainScreen>(MainScreen.Health), r.select(MainTab.ACTIONS).stack)
+        assertEquals("outras abas intactas", MainScreen.GroupDetail("g1"), r.select(MainTab.GROUPS).top)
+        assertEquals("Voltar da raiz de Usuários vai ao Painel", MainTab.DASHBOARD, r.back()!!.tab)
+    }
+
+    @Test
+    fun finishToNaRaizSoAbreARaiz() {
+        val s = NavState().select(MainTab.ACTIONS)
+        val r = s.finishTo(MainTab.USERS)
+        assertEquals(MainTab.USERS, r.tab)
+        assertNull(r.top)
+        assertEquals(NavState().openRoot(MainTab.USERS).tab, r.tab)
+    }
+
+    @Test
+    fun dropWriteScreensTiraConvidarEEditarDeTodasAsPilhas() {
+        val s = NavState()
+            .select(MainTab.ACTIONS).push(MainScreen.InviteUser)
+            .select(MainTab.USERS).push(MainScreen.UserDetail("u1")).push(MainScreen.EditUser("u1"))
+            .select(MainTab.GROUPS).push(MainScreen.GroupDetail("g1"))
+        val r = s.dropWriteScreens()
+        assertEquals("aba atual mantida", MainTab.GROUPS, r.tab)
+        assertEquals(MainScreen.GroupDetail("g1"), r.top)
+        assertEquals(listOf<MainScreen>(MainScreen.UserDetail("u1")), r.select(MainTab.USERS).stack)
+        assertTrue(r.select(MainTab.ACTIONS).stack.isEmpty())
+        assertFalse(r.stacks.values.flatten().any { it.isWrite })
+    }
+
+    @Test
+    fun dropWriteScreensNaTelaAtualVoltaAAnterior() {
+        val s = NavState().select(MainTab.USERS).push(MainScreen.UserDetail("u1")).push(MainScreen.EditUser("u1"))
+        val r = s.dropWriteScreens()
+        assertEquals(MainTab.USERS, r.tab)
+        assertEquals(MainScreen.UserDetail("u1"), r.top)
+    }
+
+    @Test
+    fun dropWriteScreensSemTelaDeEscritaDevolveOMesmoEstado() {
+        val s = NavState().select(MainTab.USERS).push(MainScreen.UserDetail("u1"))
+        assertSame(s, s.dropWriteScreens())
+        val empty = NavState()
+        assertSame(empty, empty.dropWriteScreens())
+    }
+
+    @Test
+    fun navigatorFinishToEDropWriteScreens() {
+        val nav = MainNavigator()
+        nav.select(MainTab.USERS)
+        nav.push(MainScreen.UserDetail("u1"))
+        nav.push(MainScreen.EditUser("u1"))
+        nav.dropWriteScreens()
+        assertEquals(MainScreen.UserDetail("u1"), nav.state.value.top)
+        nav.finishTo(MainTab.USERS)
+        assertEquals(MainTab.USERS, nav.state.value.tab)
+        assertNull(nav.state.value.top)
     }
 }

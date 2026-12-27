@@ -9,12 +9,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,7 +34,11 @@ import app.passgestor.ui.components.ThemePreviews
 import app.passgestor.ui.theme.PassGestorTheme
 import app.passgestor.ui.users.UserFilter
 
-/** Central de ações (F2-09): só atalhos de leitura e a nota de somente leitura. */
+/**
+ * Central de ações (F2-09, F3-08 item 7). Com [writesEnabled], aparecem "Convidar usuário" e
+ * "Suspender ou reativar" (Usuários, filtro Todos); desligado, a tela é a da Fase 2 (C11).
+ * O rodapé liga ou desliga "Permitir alterações" ([onEnableWrites] abre a biometria).
+ */
 @Composable
 fun ActionsContent(
     onOpenUsers: (UserFilter) -> Unit,
@@ -40,6 +48,12 @@ fun ActionsContent(
     onOpenCallLog: () -> Unit,
     onLockNow: () -> Unit,
     modifier: Modifier = Modifier,
+    writesEnabled: Boolean = false,
+    canConfirmWrites: Boolean = false,
+    writesBusy: Boolean = false,
+    onInvite: () -> Unit = {},
+    onEnableWrites: () -> Unit = {},
+    onDisableWrites: () -> Unit = {},
 ) {
     Column(
         modifier
@@ -47,6 +61,18 @@ fun ActionsContent(
             .verticalScroll(rememberScrollState()),
     ) {
         SectionHeader(stringResource(R.string.main_actions_users))
+        if (writesEnabled) {
+            ListRow(
+                stringResource(R.string.main_actions_invite),
+                leading = { RowIcon(Icons.Outlined.Add) },
+                onClick = onInvite,
+            )
+            ListRow(
+                stringResource(R.string.main_actions_suspend_reactivate),
+                leading = { RowIcon(PassIcons.Pause) },
+                onClick = { onOpenUsers(UserFilter.ALL) },
+            )
+        }
         ListRow(
             stringResource(R.string.main_actions_search),
             leading = { RowIcon(Icons.Outlined.Search) },
@@ -98,26 +124,44 @@ fun ActionsContent(
             showChevron = false,
         )
 
-        MessageCard(
-            text = stringResource(R.string.main_actions_footer),
-            tone = MessageTone.INFO,
+        WritesFooter(
+            writesEnabled = writesEnabled,
+            canConfirmWrites = canConfirmWrites,
+            busy = writesBusy,
+            onEnable = onEnableWrites,
+            onDisable = onDisableWrites,
             modifier = Modifier.padding(16.dp),
         )
         Spacer(Modifier.height(8.dp))
     }
 }
 
-/** Atividade (F2-14): estado vazio até a Fase 3. Sem lista e sem "Exportar CSV". */
+/** Rodapé de F3-08 item 7: estado do modo e o botão para trocar. */
 @Composable
-fun ActivityContent(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize()) {
-        SectionHeader(stringResource(R.string.main_activity_section))
-        MessageCard(
-            title = stringResource(R.string.main_activity_empty_title),
-            text = stringResource(R.string.main_activity_empty_text),
-            tone = MessageTone.INFO,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+private fun WritesFooter(
+    writesEnabled: Boolean,
+    canConfirmWrites: Boolean,
+    busy: Boolean,
+    onEnable: () -> Unit,
+    onDisable: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val text = when {
+        writesEnabled -> stringResource(R.string.main_actions_footer_on)
+        canConfirmWrites -> stringResource(R.string.main_actions_footer_off)
+        else -> stringResource(R.string.main_actions_footer_off) + " " +
+            stringResource(R.string.main_settings_writes_unavailable)
+    }
+    MessageCard(text = text, tone = MessageTone.INFO, modifier = modifier) {
+        if (writesEnabled) {
+            TextButton(onClick = onDisable, enabled = !busy, contentPadding = PaddingValues(0.dp)) {
+                Text(stringResource(R.string.main_actions_back_to_read_only))
+            }
+        } else if (canConfirmWrites) {
+            TextButton(onClick = onEnable, enabled = !busy, contentPadding = PaddingValues(0.dp)) {
+                Text(stringResource(R.string.main_settings_writes))
+            }
+        }
     }
 }
 
@@ -126,17 +170,17 @@ fun ActivityContent(modifier: Modifier = Modifier) {
 private fun ActionsPreview() {
     PassGestorTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            ActionsContent({}, {}, {}, {}, {}, {})
+            ActionsContent({}, {}, {}, {}, {}, {}, canConfirmWrites = true)
         }
     }
 }
 
 @ThemePreviews
 @Composable
-private fun ActivityPreview() {
+private fun ActionsWritesPreview() {
     PassGestorTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            ActivityContent()
+            ActionsContent({}, {}, {}, {}, {}, {}, writesEnabled = true, canConfirmWrites = true)
         }
     }
 }

@@ -18,6 +18,9 @@ import app.passgestor.ui.theme.isDark
 import app.passgestor.ui.theme.PassGestorTheme
 import app.passgestor.ui.unlock.AccessViewModel
 import app.passgestor.ui.unlock.UnlockViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** `FragmentActivity` porque o `BiometricPrompt` do cofre exige. */
@@ -52,6 +55,7 @@ class MainActivity : FragmentActivity() {
                         vault = app.keyVault,
                         autoLock = app.autoLock,
                         clearCallLog = app::clearCallLog,
+                        clearActivityLog = app::clearActivityLog,
                         login = login,
                         unlock = unlock,
                         onSessionClosed = shellStore::clear,
@@ -61,15 +65,40 @@ class MainActivity : FragmentActivity() {
                     access = access,
                     gateway = app.gateway,
                     callLog = app.callLog,
+                    activityLog = app.activityLog,
+                    vault = app.vault,
                     appearance = app.appearance,
                     // Só antes do login (seletor de arquivos, MFA): com sessão aberta a tolerância
                     // deixaria a área logada destravada fora do app sem o ticker rodando. As telas
                     // que chamam isto só existem sem sessão; a guarda garante mesmo assim.
                     onExpectExternal = { if (app.autoLock.locked.value) app.autoLock.expectExternal() },
+                    // Só o seletor do CSV (Atividade > Exportar) usa este caminho: a guarda acima
+                    // (achado B2) recusaria com sessão aberta. Ver expectCsvPicker().
+                    onExpectExternalInSession = ::expectCsvPicker,
                 )
             }
         }
     }
+
+    /**
+     * Tolerância curta para o seletor do CSV, com sessão aberta (F3-05 item 14). Fora do app o
+     * ticker do bloqueio para; por isso, além da tolerância de [CSV_PICKER_GRACE_MILLIS], um
+     * tick agendado trava a sessão se o app não voltou até o fim da tolerância (a saída pode
+     * acontecer até [CSV_PICKER_GRACE_MILLIS] depois de armar, e o prazo fora conta outro tanto).
+     * Sem sessão não faz nada: o caminho de antes da sessão é o `onExpectExternal` com a guarda.
+     */
+    private fun expectCsvPicker() {
+        val app = this.app
+        if (app.autoLock.locked.value) return
+        app.autoLock.expectExternal(CSV_PICKER_GRACE_MILLIS)
+        csvGuard?.cancel()
+        csvGuard = app.appScope.launch(Dispatchers.Main) {
+            delay(2 * CSV_PICKER_GRACE_MILLIS + 1_000)
+            app.autoLock.tick()
+        }
+    }
+
+    private var csvGuard: Job? = null
 
     override fun onResume() {
         super.onResume()
@@ -92,5 +121,10 @@ class MainActivity : FragmentActivity() {
             app.appScope.launch { app.gateway.logout() }
         }
         super.onDestroy()
+    }
+
+    private companion object {
+        /** Tolerância do seletor do CSV com sessão aberta (contrato 7.4). */
+        const val CSV_PICKER_GRACE_MILLIS = 60_000L
     }
 }

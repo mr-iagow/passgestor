@@ -38,14 +38,42 @@ fun UiError.message(): String = when (kind) {
     ErrorKind.UNREACHABLE -> stringResource(R.string.error_unreachable)
     ErrorKind.CERTIFICATE -> stringResource(R.string.error_certificate)
     ErrorKind.HEALTH_UNAVAILABLE -> stringResource(R.string.error_health_unavailable)
-    ErrorKind.READ_ONLY,
-    ErrorKind.SELF_ACTION,
-    ErrorKind.LAST_ADMIN,
-    ErrorKind.CONFIRMATION_MISMATCH,
-    ErrorKind.UNKNOWN_ROLE,
-    ErrorKind.INVALID_INPUT,
-    -> stringResource(R.string.error_not_allowed, detail)
+    ErrorKind.READ_ONLY -> stringResource(R.string.users_error_read_only)
+    ErrorKind.SELF_ACTION -> stringResource(R.string.users_error_self_action)
+    ErrorKind.LAST_ADMIN -> stringResource(R.string.users_error_last_admin_generic)
+    ErrorKind.UNKNOWN_ROLE -> stringResource(R.string.users_error_unknown_role)
+    ErrorKind.INVALID_INPUT ->
+        if (detail.isBlank()) stringResource(R.string.users_error_invalid_input_empty)
+        else stringResource(R.string.users_error_invalid_input, detail.trim().trimEnd('.'))
+    ErrorKind.NOT_PENDING -> stringResource(R.string.users_error_not_pending)
+    ErrorKind.ACTION_UNAVAILABLE -> stringResource(R.string.users_error_action_unavailable)
+    ErrorKind.CONFIRMATION_MISMATCH -> stringResource(R.string.error_not_allowed, detail)
     ErrorKind.UNKNOWN ->
         if (detail.isBlank()) stringResource(R.string.error_unknown_empty)
         else stringResource(R.string.error_unknown, detail)
+}
+
+/** De onde veio o erro de escrita: muda o texto de [ErrorKind.ACTION_UNAVAILABLE]. */
+enum class WriteKind { GENERIC, RESEND_INVITE, RESET_MFA }
+
+/**
+ * Mensagem de erro de uma ação de escrita (contrato 7.2):
+ * - [ErrorKind.UNREACHABLE] (inclusive timeout): "Sem resposta do servidor..." (C12), porque a
+ *   alteração pode ter sido feita;
+ * - [ErrorKind.LAST_ADMIN] com o nome de [targetName];
+ * - [ErrorKind.ACTION_UNAVAILABLE] conforme [kind];
+ * - o resto igual a [message] (C2: texto do servidor quando houver).
+ */
+@Composable
+fun UiError.writeMessage(targetName: String, kind: WriteKind = WriteKind.GENERIC): String = when (this.kind) {
+    ErrorKind.UNREACHABLE -> stringResource(R.string.users_error_no_response)
+    ErrorKind.LAST_ADMIN ->
+        if (targetName.isBlank()) stringResource(R.string.users_error_last_admin_generic)
+        else stringResource(R.string.users_error_last_admin, targetName)
+    ErrorKind.ACTION_UNAVAILABLE -> when (kind) {
+        WriteKind.RESEND_INVITE -> stringResource(R.string.users_error_action_unavailable_resend)
+        WriteKind.RESET_MFA -> stringResource(R.string.users_error_action_unavailable_mfa)
+        WriteKind.GENERIC -> stringResource(R.string.users_error_action_unavailable)
+    }
+    else -> message()
 }

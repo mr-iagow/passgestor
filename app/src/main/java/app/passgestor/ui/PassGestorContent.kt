@@ -6,7 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import app.passgestor.data.PassboltGateway
+import app.passgestor.security.ActivityLog
+import app.passgestor.security.BiometricStatus
 import app.passgestor.security.CallLog
+import app.passgestor.security.Vault
 import app.passgestor.ui.login.LoginFlow
 import app.passgestor.ui.main.MainDeps
 import app.passgestor.ui.main.MainShell
@@ -21,15 +24,20 @@ import app.passgestor.ui.unlock.UnlockFlow
  * Sem pilha de navegação: trocar de rota descarta a tela anterior inteira, então "Voltar"
  * depois do bloqueio nunca mostra dados.
  *
- * @param onExpectExternal antes de sair do app de propósito (seletor de arquivos, MFA).
+ * @param onExpectExternal antes de sair do app de propósito sem sessão (seletor da chave, MFA).
+ * @param onExpectExternalInSession antes do seletor do CSV da Atividade, com sessão aberta
+ *   (tolerância curta; ver MainActivity). Caminho separado de [onExpectExternal] de propósito.
  */
 @Composable
 fun PassGestorContent(
     access: AccessViewModel,
     gateway: PassboltGateway,
     callLog: CallLog,
+    activityLog: ActivityLog,
+    vault: Vault,
     appearance: AppearanceStore,
     onExpectExternal: () -> Unit,
+    onExpectExternalInSession: () -> Unit = {},
 ) {
     // Sem lifecycle: a rota muda mesmo com o app em segundo plano (bloqueio no ON_STOP), e a
     // primeira tela na volta já é a nova, nunca a área logada.
@@ -43,6 +51,10 @@ fun PassGestorContent(
                 MainDeps(
                     gateway = gateway,
                     callLog = callLog,
+                    activityLog = activityLog,
+                    // F3-08 item 4: só com conta guardada e biometria forte disponível.
+                    canConfirmWrites = r.saved && vault.biometricStatus() == BiometricStatus.AVAILABLE,
+                    confirmWrites = vault::confirmWrites,
                     account = r.account,
                     appearance = appearance,
                     autoLockMinutes = AUTO_LOCK_MINUTES,
@@ -54,6 +66,7 @@ fun PassGestorContent(
                 onLockNow = access::onLockNow,
                 onSessionExpired = access::onSessionExpired,
                 onSignOut = access::onSignOut,
+                onExpectExternal = onExpectExternalInSession,
             )
         }
     }

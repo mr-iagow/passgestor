@@ -29,12 +29,29 @@ data class UserCounts(
     }
 }
 
-/** Estado da aba Usuários que não vem do servidor: busca e filtro (mantidos ao trocar de aba). */
+/**
+ * Estado da aba Usuários que não vem do servidor (mantido ao trocar de aba, só em memória):
+ * busca, filtro avançado aplicado ([filters]) e o rascunho do sheet "Filtros" ([draft]; null:
+ * sheet fechado). Os filtros rápidos são atalhos de [filters] (F3-12 item 4).
+ */
 @Immutable
 data class UsersUiState(
     val query: String = "",
-    val filter: UserFilter = UserFilter.ALL,
-)
+    val filters: UserFilters = UserFilters(),
+    val draft: UserFilters? = null,
+) {
+    /** Compatível com a Fase 2: um atalho vira o filtro avançado equivalente. */
+    constructor(query: String = "", filter: UserFilter) : this(query, filter.toFilters())
+
+    /** Atalho marcado: só quando [filters] é exatamente um atalho; senão null. */
+    val shortcut: UserFilter? get() = filters.shortcut()
+
+    /**
+     * Compatível com a Fase 2: o atalho marcado, ou [UserFilter.ALL] quando o filtro avançado
+     * não é um atalho. Para a lista, use [filters]; para marcar o chip, use [shortcut].
+     */
+    val filter: UserFilter get() = shortcut ?: UserFilter.ALL
+}
 
 fun countUsers(users: List<User>) = UserCounts(
     all = users.size,
@@ -52,14 +69,15 @@ fun UserFilter.matches(user: User): Boolean = when (this) {
     UserFilter.ADMINS -> user.isAdmin
 }
 
-/** Aplica o filtro e a busca (nome ou e-mail, sem diferenciar maiúsculas nem acentos). */
+/** Aplica o atalho e a busca (nome ou e-mail, sem diferenciar maiúsculas nem acentos). */
 fun filterUsers(users: List<User>, query: String, filter: UserFilter): List<User> {
     val needle = normalizeForSearch(query.trim())
-    return users.filter { u ->
-        filter.matches(u) &&
-            (needle.isEmpty() || needle in normalizeForSearch(u.fullName) || needle in normalizeForSearch(u.email))
-    }
+    return users.filter { u -> filter.matches(u) && matchesQuery(u, needle) }
 }
+
+/** [needle] já normalizado ([normalizeForSearch]); vazio casa com todos. */
+internal fun matchesQuery(user: User, needle: String): Boolean =
+    needle.isEmpty() || needle in normalizeForSearch(user.fullName) || needle in normalizeForSearch(user.email)
 
 /** A própria conta (marca "Você", "Esta é a sua conta."). */
 fun isSelf(user: User, meId: String?): Boolean = !meId.isNullOrEmpty() && user.id == meId

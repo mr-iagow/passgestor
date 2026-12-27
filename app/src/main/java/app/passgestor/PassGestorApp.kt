@@ -8,6 +8,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.passgestor.data.GoPassboltGateway
 import app.passgestor.data.PassboltGateway
 import app.passgestor.security.AutoLock
+import app.passgestor.security.ActivityLog
 import app.passgestor.security.CallLog
 import app.passgestor.security.Vault
 import app.passgestor.ui.theme.AppearanceStore
@@ -26,6 +27,9 @@ class PassGestorApp : Application() {
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val callLog: CallLog by lazy { CallLog(this) }
+
+    /** Fase 3: ações de escrita feitas neste aparelho (contrato 7.3). */
+    val activityLog: ActivityLog by lazy { ActivityLog(this) }
 
     private val goGateway: GoPassboltGateway by lazy { GoPassboltGateway(callLog = callLog) }
     val gateway: PassboltGateway get() = goGateway
@@ -54,8 +58,14 @@ class PassGestorApp : Application() {
                 autoLock.launchTicker(this).join()
             }
         }
-        // Retenção de 90 dias do registro de chamadas.
+        // Retenção de 90 dias do registro de chamadas e da atividade (F3-05 item 4).
         appScope.launch { runCatching { callLog.purgeExpired() } }
+        appScope.launch { runCatching { activityLog.purgeExpired() } }
+    }
+
+    /** Apaga a atividade deste aparelho (logoff, F3-05 item 12). */
+    suspend fun clearActivityLog() {
+        activityLog.clear()
     }
 
     /** Apaga o registro de chamadas depois das gravações pendentes (logoff). */

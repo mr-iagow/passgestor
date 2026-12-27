@@ -224,6 +224,10 @@ func (s *Session) Reactivate(id string) error {
 		return err
 	}
 	defer cancel()
+	// Mesmo cuidado das outras escritas: o id só vai para o caminho depois de conferido.
+	if _, _, err := s.target(ctx, id); err != nil {
+		return err
+	}
 	return s.put(ctx, id, map[string]any{"disabled": nil})
 }
 

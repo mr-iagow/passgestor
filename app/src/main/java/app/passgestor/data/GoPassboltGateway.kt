@@ -4,6 +4,7 @@ import app.passgestor.core.Core
 import app.passgestor.core.Session
 import app.passgestor.security.CallLog
 import java.util.concurrent.atomic.AtomicLong
+import org.json.JSONArray
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -173,6 +174,45 @@ class GoPassboltGateway(
         }
     }
 
+    // ---------------------------------------------------------------- Fase 3 (escrita)
+    // Mesmas regras de [call]: uma por vez (mutex), em [io], registro de chamadas depois de
+    // cada operação, inclusive em erro. Nenhuma é repetida aqui (BACKLOG C12): quem chama
+    // decide, e só por novo toque do usuário.
+
+    override suspend fun setReadOnly(readOnly: Boolean) {
+        call { current().setReadOnly(readOnly) }
+    }
+
+    override suspend fun listRoles(): List<String> =
+        call { parseRoles(current().listRoles()) }
+
+    override suspend fun inviteUser(email: String, firstName: String, lastName: String, role: String): String =
+        call {
+            current().inviteUser(email, firstName, lastName, role)
+                .takeIf { it.isNotBlank() }
+                ?: throw CoreException(ErrorKind.UNKNOWN, "resposta vazia")
+        }
+
+    override suspend fun updateUser(id: String, firstName: String, lastName: String, role: String) {
+        call { current().updateUser(id, firstName, lastName, role) }
+    }
+
+    override suspend fun suspendUser(id: String) {
+        call { current().suspend(id) }
+    }
+
+    override suspend fun reactivateUser(id: String) {
+        call { current().reactivate(id) }
+    }
+
+    override suspend fun resendInvite(id: String) {
+        call { current().resendInvite(id) }
+    }
+
+    override suspend fun resetMfa(id: String) {
+        call { current().resetMFA(id) }
+    }
+
     /**
      * Descarta tudo na hora, sem bloquear (é chamado da thread principal). A sessão
      * antiga é fechada depois, sob o [Mutex], para não correr junto com uma chamada
@@ -236,4 +276,15 @@ class GoPassboltGateway(
                 }
             }
         }
+}
+
+/**
+ * JSON `[String]` de `Session.listRoles()` (docs/CONTRATO.md 7.1). Itens vazios, nulos e
+ * "guest" saem (o núcleo já tira "guest"; aqui é só defesa).
+ */
+internal fun parseRoles(json: String): List<String> {
+    val arr = JSONArray(json)
+    return List(arr.length()) { i -> if (arr.isNull(i)) "" else arr.optString(i).trim() }
+        .filter { it.isNotEmpty() && it != "guest" }
+        .distinct()
 }

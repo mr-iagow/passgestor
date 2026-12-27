@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +18,7 @@ import (
 type callEntry struct {
 	At         string `json:"at"` // UTC, RFC 3339 com milissegundos
 	Method     string `json:"method"`
-	Path       string `json:"path"`   // só req.URL.Path
+	Path       string `json:"path"`   // req.URL.Path com UUIDs trocados por {id}
 	Status     int    `json:"status"` // 0 sem resposta
 	DurationMs int64  `json:"durationMs"`
 	Outcome    string `json:"outcome"` // ok | http_error | timeout | tls_error | network_error
@@ -33,6 +34,12 @@ var callLog struct {
 	start int // índice da mais antiga
 	n     int
 }
+
+var uuidRe = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+// maskPath troca os UUIDs (usuário, grupo, token) por {id}: o registro mostra a
+// rota, não quem foi afetado.
+func maskPath(p string) string { return uuidRe.ReplaceAllString(p, "{id}") }
 
 func recordCall(e callEntry) {
 	callLog.mu.Lock()
@@ -73,7 +80,7 @@ func (c *callRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	e := callEntry{
 		At:         start.UTC().Format("2006-01-02T15:04:05.000Z07:00"),
 		Method:     req.Method,
-		Path:       req.URL.Path,
+		Path:       maskPath(req.URL.Path),
 		DurationMs: time.Since(start).Milliseconds(),
 	}
 	switch {

@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.background
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -73,6 +77,8 @@ fun appearanceLabel(mode: AppearanceMode): String = stringResource(
 /**
  * Ajustes (F2-15): conta, servidor, segurança, aplicativo (Aparência, Registro de chamadas à
  * API, Sobre) e "Sair e apagar chave". O tempo de bloqueio é só informativo nesta fase.
+ * Segurança ganha "Permitir alterações" (F3-08 itens 1, 4 e 5): desabilitado sem
+ * [canConfirmWrites]; ligar abre a biometria ([onWritesChange] true), desligar é na hora.
  */
 @Composable
 fun SettingsContent(
@@ -86,6 +92,10 @@ fun SettingsContent(
     onOpenAbout: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    writesEnabled: Boolean = false,
+    canConfirmWrites: Boolean = false,
+    writesBusy: Boolean = false,
+    onWritesChange: (Boolean) -> Unit = {},
 ) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val unknown = stringResource(R.string.main_settings_unknown)
@@ -114,6 +124,20 @@ fun SettingsContent(
         )
 
         SectionHeader(stringResource(R.string.main_settings_security))
+        SwitchRow(
+            title = stringResource(R.string.main_settings_writes),
+            subtitle = stringResource(
+                when {
+                    !canConfirmWrites && !writesEnabled -> R.string.main_settings_writes_unavailable
+                    writesEnabled -> R.string.main_settings_writes_on
+                    else -> R.string.main_settings_writes_off
+                },
+            ),
+            checked = writesEnabled,
+            // Desligar nunca fica bloqueado; ligar exige conta guardada e biometria.
+            enabled = !writesBusy && (writesEnabled || canConfirmWrites),
+            onCheckedChange = onWritesChange,
+        )
         ListRow(
             title = stringResource(R.string.main_settings_autolock),
             subtitle = pluralStringResource(R.plurals.main_settings_autolock_value, autoLockMinutes, autoLockMinutes),
@@ -158,6 +182,44 @@ fun SettingsContent(
             },
             onDismiss = { choosing = false },
         )
+    }
+}
+
+/** Linha com interruptor; a linha inteira alterna (semântica de Switch para leitores de tela). */
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        }
+        HorizontalDivider(color = PassGestorTheme.colors.line)
     }
 }
 
@@ -244,7 +306,8 @@ fun AboutContent(modifier: Modifier = Modifier) {
 }
 
 /**
- * "Sair deste aparelho?" (F2-16), sem barras. Avisa que o registro de chamadas também é apagado.
+ * "Sair deste aparelho?" (F2-16, F3-05 item 12), sem barras. Avisa que o registro de chamadas e a
+ * atividade deste aparelho também são apagados.
  * Depois de "Sair e apagar" os botões ficam desabilitados até o app sair desta área.
  */
 @Composable
@@ -321,6 +384,7 @@ private fun SettingsPreview() {
                 autoLockMinutes = 2,
                 appearance = AppearanceMode.SYSTEM,
                 onAppearanceChange = {}, onLockNow = {}, onOpenCallLog = {}, onOpenAbout = {}, onSignOut = {},
+                canConfirmWrites = true,
             )
         }
     }

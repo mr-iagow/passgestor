@@ -8,4 +8,9 @@
     <string name="security_save_title">Ativar biometria</string>
     <string name="security_save_subtitle">Confirme sua biometria para guardar a chave cifrada neste aparelho</string>
     <string name="security_save_negative">Cancelar</string>
+
+    <!-- F3-08: Permitir alterações -->
+    <string name="security_confirm_title">Confirme para permitir alterações</string>
+    <string name="security_confirm_subtitle">Vale até o próximo bloqueio do app</string>
+    <string name="security_confirm_negative">Cancelar</string>
 </resources>

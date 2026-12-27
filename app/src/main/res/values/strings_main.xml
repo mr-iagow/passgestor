@@ -14,6 +14,8 @@
     <string name="main_title_settings">Ajustes</string>
     <string name="main_title_about">Sobre</string>
     <string name="main_title_call_log">Registro de chamadas à API</string>
+    <string name="main_title_invite">Convidar usuário</string>
+    <string name="main_title_edit_user">Editar usuário</string>
     <string name="main_subtitle">%1$s · conectado</string>
     <string name="main_subtitle_no_host">conectado</string>
     <string name="main_open_settings">Abrir ajustes</string>
@@ -57,6 +59,7 @@
     <string name="main_dash_attention_none">Nada precisa de atenção.</string>
     <string name="main_dash_section_recent">Atividade recente</string>
     <string name="main_dash_recent_empty">Nenhuma ação feita neste aparelho ainda.</string>
+    <string name="main_dash_recent_all">Ver tudo</string>
     <string name="main_dash_users_error">Não foi possível carregar os usuários.</string>
 
     <!-- Selos -->
@@ -136,12 +139,48 @@
     <string name="main_actions_activity">Atividade neste aparelho</string>
     <string name="main_actions_call_log">Registro de chamadas à API</string>
     <string name="main_actions_lock">Bloquear agora</string>
-    <string name="main_actions_footer">Modo somente leitura. Convidar, editar, suspender e reativar chegam na Fase 3.</string>
+    <string name="main_actions_invite">Convidar usuário</string>
+    <string name="main_actions_suspend_reactivate">Suspender ou reativar</string>
+    <string name="main_actions_footer_off">Modo somente leitura. Para convidar, editar, suspender e reativar, ligue Permitir alterações.</string>
+    <string name="main_actions_footer_on">Alterações permitidas até o próximo bloqueio.</string>
+    <string name="main_actions_back_to_read_only">Voltar ao somente leitura</string>
 
     <!-- Atividade -->
     <string name="main_activity_section">Feito neste aparelho</string>
-    <string name="main_activity_empty_title">Nada registrado ainda.</string>
-    <string name="main_activity_empty_text">O registro das ações feitas neste aparelho começa quando convidar, editar e suspender forem liberados. Ele fica só neste celular, cifrado.</string>
+    <string name="main_activity_intro">Ações feitas neste aparelho nos últimos %1$d dias. Guardadas cifradas, só aqui.</string>
+    <string name="main_activity_empty">Nada registrado nos últimos %1$d dias.</string>
+    <string name="main_activity_action_invite">Convite enviado para %1$s</string>
+    <string name="main_activity_action_suspend">Acesso de %1$s suspenso</string>
+    <string name="main_activity_action_reactivate">Acesso de %1$s reativado</string>
+    <string name="main_activity_action_update">Dados de %1$s alterados</string>
+    <string name="main_activity_action_role">Papel de %1$s: %2$s</string>
+    <string name="main_activity_action_reset_mfa">MFA de %1$s redefinido</string>
+    <string name="main_activity_action_resend">Ativação reenviada para %1$s</string>
+    <string name="main_activity_outcome_success">Sucesso</string>
+    <string name="main_activity_outcome_failed">Falha</string>
+    <string name="main_activity_outcome_blocked">Bloqueada</string>
+    <string name="main_activity_outcome_no_response">Sem resposta</string>
+    <string name="main_activity_reason_session">sessão expirada</string>
+    <string name="main_activity_reason_self">própria conta</string>
+    <string name="main_activity_reason_last_admin">último administrador</string>
+    <string name="main_activity_reason_read_only">somente leitura</string>
+    <string name="main_activity_reason_role">papel inexistente</string>
+    <string name="main_activity_reason_invalid">dados inválidos</string>
+    <string name="main_activity_reason_not_pending">conta já ativada</string>
+    <string name="main_activity_reason_unavailable">não permitido pelo servidor</string>
+    <string name="main_activity_when_today">Hoje, %1$s</string>
+    <string name="main_activity_when_yesterday">Ontem, %1$s</string>
+    <string name="main_activity_when_day">%1$s, %2$s</string>
+    <string name="main_activity_meta">%1$s · %2$s</string>
+    <string name="main_activity_export">Exportar CSV</string>
+    <string name="main_activity_export_title">Exportar atividade?</string>
+    <string name="main_activity_export_warning">O arquivo terá nomes e e-mails de usuários e ficará fora da proteção do app. Salve em local seguro, não envie por canais abertos e apague quando não precisar mais.</string>
+    <string name="main_activity_export_continue">Continuar</string>
+    <plurals name="main_activity_exported">
+        <item quantity="one">Atividade exportada (%1$d linha).</item>
+        <item quantity="other">Atividade exportada (%1$d linhas).</item>
+    </plurals>
+    <string name="main_activity_export_failed">Não foi possível salvar o arquivo.</string>
 
     <!-- Ajustes -->
     <string name="main_settings_account">Conta</string>
@@ -156,6 +195,10 @@
         <item quantity="other">Após %1$d minutos</item>
     </plurals>
     <string name="main_settings_lock_now">Bloquear agora</string>
+    <string name="main_settings_writes">Permitir alterações</string>
+    <string name="main_settings_writes_off">Desligado: só consulta</string>
+    <string name="main_settings_writes_on">Ligado até o próximo bloqueio</string>
+    <string name="main_settings_writes_unavailable">Para permitir alterações, a biometria precisa estar ativa neste aparelho.</string>
     <string name="main_settings_app">Aplicativo</string>
     <string name="main_settings_appearance">Aparência</string>
     <string name="main_appearance_system">Sistema</string>
@@ -175,8 +218,17 @@
 
     <!-- Sair e apagar chave -->
     <string name="main_signout_title">Sair deste aparelho?</string>
-    <string name="main_signout_text">A sessão termina e a chave é apagada. O registro de chamadas à API deste aparelho também será apagado. Para voltar, importe a chave de novo.</string>
+    <string name="main_signout_text">A sessão termina e a chave é apagada. O registro de chamadas à API e a atividade deste aparelho também serão apagados. Para voltar, importe a chave de novo.</string>
     <string name="main_signout_confirm">Sair e apagar</string>
+
+    <!-- Permitir alterações (F3-08) -->
+    <string name="main_writes_too_many">Muitas tentativas de biometria. Tente de novo mais tarde.</string>
+    <string name="main_writes_biometric_error">Não foi possível confirmar a biometria.</string>
+    <string name="main_writes_enable_failed">Não foi possível permitir alterações. Tente de novo.</string>
+    <string name="main_writes_disable_failed">Não foi possível voltar ao somente leitura. Bloqueie o app para garantir.</string>
+    <string name="main_writes_invalidated_title">Biometria alterada</string>
+    <string name="main_writes_invalidated_text">A biometria do aparelho mudou. Por segurança, a chave guardada foi apagada. Importe a chave de novo.</string>
+    <string name="main_writes_invalidated_ok">Configurar este aparelho</string>
 
     <!-- Registro de chamadas à API -->
     <string name="main_calls_intro">Chamadas feitas por este aparelho ao servidor. Guardadas cifradas por %1$d dias. Não inclui dados enviados nem recebidos.</string>

@@ -42,6 +42,8 @@ class AccessViewModelTest {
     private var now = 1_000_000L
     private val autoLock = AutoLock(clock = { now })
     private var clearLogCalls = 0
+    private var clearActivityCalls = 0
+    private var clearActivityError: RuntimeException? = null
 
     private lateinit var login: LoginViewModel
     private lateinit var unlock: UnlockViewModel
@@ -52,7 +54,10 @@ class AccessViewModelTest {
             fake, scope, StandardTestDispatcher(testScheduler), allowLoopbackHttp = false, keyVault = vault,
         )
         unlock = UnlockViewModel(fake, vault, scope, allowLoopbackHttp = false)
-        return AccessViewModel(fake, vault, autoLock, clearCallLog = { clearLogCalls++ }, login, unlock, scope)
+        return AccessViewModel(
+            fake, vault, autoLock, clearCallLog = { clearLogCalls++ }, login, unlock, scope,
+            clearActivityLog = { clearActivityCalls++; clearActivityError?.let { throw it } },
+        )
     }
 
     private val AccessViewModel.r get() = route.value
@@ -376,6 +381,54 @@ class AccessViewModelTest {
         assertEquals(LoginNotice.LOGGED_OUT, login.state.value.notice)
         assertTrue(autoLock.locked.value)
 
+    }
+
+    @Test
+    fun sairApagaTambemAAtividade() = runTest {
+        val vm = toMainSaved()
+        assertEquals(0, clearActivityCalls)
+        vm.onSignOut()
+        advanceUntilIdle()
+        assertEquals("F3-05 item 12", 1, clearActivityCalls)
+        assertEquals(1, clearLogCalls)
+        assertEquals(AccessRoute.Setup, vm.r)
+    }
+
+    @Test
+    fun sairComLogoutLentoApagaAtividadeDepoisDeCincoSegundos() = runTest {
+        val vm = toMainSaved()
+        fake.gate = CompletableDeferred()
+        vm.onSignOut()
+        runCurrent()
+        advanceTimeBy(4_999)
+        runCurrent()
+        assertEquals(0, clearActivityCalls)
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(1, clearActivityCalls)
+        fake.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(AccessRoute.Setup, vm.r)
+    }
+
+    @Test
+    fun falhaAoApagarAtividadeNaoImpedeSair() = runTest {
+        clearActivityError = IllegalStateException("disco (fictício)")
+        val vm = toMainSaved()
+        vm.onSignOut()
+        advanceUntilIdle()
+        assertEquals(1, clearActivityCalls)
+        assertEquals(AccessRoute.Setup, vm.r)
+        assertNull(vault.storedAccount)
+        assertEquals(1, clearLogCalls)
+    }
+
+    @Test
+    fun bloqueioNaoApagaAtividade() = runTest {
+        toMainSaved()
+        autoLock.lockNow()
+        advanceUntilIdle()
+        assertEquals("só o logoff apaga", 0, clearActivityCalls)
     }
 
     @Test

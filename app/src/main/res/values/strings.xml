@@ -28,7 +28,7 @@
     <string name="key_error_not_private">O arquivo não contém uma chave privada PGP. Exporte a chave privada no Passbolt.</string>
     <string name="key_error_unreadable">Não foi possível ler o arquivo. Escolha de novo.</string>
     <string name="notice_session_expired">Sua sessão expirou. Importe a chave de novo para entrar.</string>
-    <string name="notice_logged_out">Você saiu. A chave guardada e o registro de chamadas foram apagados deste aparelho.</string>
+    <string name="notice_logged_out">Você saiu. A chave guardada, o registro de chamadas e a atividade foram apagados deste aparelho.</string>
     <string name="notice_locked">O app foi bloqueado e a sessão foi encerrada. Como a chave não foi guardada, importe de novo para entrar.</string>
     <string name="notice_biometric_changed">A biometria do aparelho mudou. Por segurança, a chave guardada foi apagada. Importe a chave de novo.</string>
 
@@ -77,7 +77,7 @@
     <string name="unlock_not_admin">Esta conta não é mais administradora do Passbolt.</string>
     <string name="unlock_wipe">Sair e apagar chave</string>
     <string name="unlock_wipe_title">Sair deste aparelho?</string>
-    <string name="unlock_wipe_text">A sessão termina e a chave é apagada. O registro de chamadas à API deste aparelho também será apagado. Para voltar, importe a chave de novo.</string>
+    <string name="unlock_wipe_text">A sessão termina e a chave é apagada. O registro de chamadas à API e a atividade deste aparelho também serão apagados. Para voltar, importe a chave de novo.</string>
     <string name="unlock_wipe_confirm">Sair e apagar</string>
     <string name="unlock_signing_out">Saindo</string>
     <string name="server_changed_title">A chave do servidor mudou</string>
