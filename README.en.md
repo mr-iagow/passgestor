@@ -113,6 +113,8 @@ Each phase went through a security review, recorded in [`docs/security/`](docs/s
 
 ## First run
 
+Full step-by-step guide, including how to verify the APK signature: [docs/INSTALACAO.md](docs/INSTALACAO.md) (in Portuguese). Release certificate SHA-256: `21cbdca91fb904edc79cb1b110159a645dad8a7b1e1792486aae10da1f602cf6`.
+
 1. Install the APK.
 2. Enter your Passbolt URL. The app ships with **no default server**.
 3. Import **your own** Passbolt private key file and type your passphrase.
@@ -199,7 +201,7 @@ Version **0.1.0**, under active development.
 | 4 | Passwords and TOTP (read-only) | ✅ |
 | 5 | Passwords (write), sharing, TOTP by QR, folders | ✅ |
 | 6 | Delete users, groups and members, offboarding, delete folders | ✅ |
-| 7 | Signed APK and installation guide | ⏳ |
+| 7 | Signed APK and installation guide | ✅ |
 | 8 | Community release: pt-BR and English UI, CI, releases | ⏳ |
 | 9 | Android Autofill | ⏳ |
 

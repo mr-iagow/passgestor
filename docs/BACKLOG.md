@@ -1206,12 +1206,14 @@ Como desenvolvedor, quero testes dos critérios, para aceitar a fase sem regress
 ## Fase 6 · Exclusão e grupos (só dados de teste)
 | # | História | Agente | Status |
 |---|---|---|---|
-| F6-01 | Excluir: dry-run, digitar e-mail, exclusão bloqueada com motivos | dev-android | A FAZER |
-| F6-02 | Grupos: criar, renomear, excluir (`CreateGroup`, `UpdateGroup`, `DeleteGroup`) | dev-core | A FAZER |
-| F6-03 | Membros: adicionar, remover, definir gerente (sempre um gerente) **[validar admin como gerente]** | dev-core + dev-android | A FAZER |
-| F6-04 | Desligar colaborador (etapas com resultado) | dev-android | A FAZER |
+| F6-01 | Excluir: dry-run, digitar e-mail, exclusão bloqueada com motivos | dev-android | FEITO |
+| F6-02 | Grupos: criar, renomear, excluir (`CreateGroup`, `UpdateGroup`, `DeleteGroup`) | dev-core | FEITO |
+| F6-03 | Membros: adicionar, remover, definir gerente (sempre um gerente) **[validar admin como gerente]** | dev-core + dev-android | FEITO |
+| F6-04 | Desligar colaborador (etapas com resultado) | dev-android | FEITO |
 | F6-05 | Ações em lote com relatório de falhas | dev-android | ADIADA (decisão de 27/12/2026) |
-| F6-06 | Excluir pasta, só vazia (pedido no complemento F5-18) | dev-core + dev-android C | A FAZER |
+| F6-06 | Excluir pasta, só vazia (pedido no complemento F5-18) | dev-core + dev-android C | FEITO |
+
+**Fase aceita pelo usuário em 28/12/2026** (commit da Fase 6).
 
 **Decisões do usuário (27/12/2026):** escopo essencial (F6-01 a F6-04 e F6-06); lote (F6-05) e compartilhar pasta ficam para depois; excluir pasta só vazia; no servidor real, só um **usuário de teste novo** criado pelo usuário e grupos/pastas "PG teste". Contrato: seção 12.
 
@@ -1231,8 +1233,41 @@ Pré-requisito: o usuário convida pela web ou pelo app um usuário de teste nov
 ## Fase 7 · Equipe
 | # | História | Agente | Status |
 |---|---|---|---|
-| F7-01 | APK assinado (keystore fora do Git) | orquestrador | A FAZER |
-| F7-02 | Guia de instalação para colegas | po | A FAZER |
+| F7-01 | APK de release assinado (keystore fora do Git) | orquestrador | FEITO (28/12/2026; passo 6 do roteiro na próxima versão) |
+| F7-02 | Guia de instalação para colegas (`docs/INSTALACAO.md`) | po | FEITO (aceite final: um colega instalar só com o guia) |
+
+### F7-01 · APK de release assinado, keystore fora do Git
+Como responsável pela distribuição, quero gerar um APK de release assinado sempre com a mesma chave, guardada fora do repositório, para os colegas instalarem e atualizarem o app com segurança.
+1. **Keystore:** formato PKCS12, em `%USERPROFILE%\.passgestor\` (fora do repositório). Nenhum `.jks`, `.p12` ou `keystore.properties` aparece em `git status` nem no histórico; o `.gitignore` continua com `*.jks`, `*.keystore`, `*.p12` e `keystore.properties`; um `git grep` por `storePassword` no repositório só encontra o nome do campo no `app/build.gradle.kts`.
+2. **Configuração:** o Gradle lê `keystore.properties` (campos `storeFile`, `storePassword`, `keyAlias`, `keyPassword`) do caminho em `PASSGESTOR_KEYSTORE_PROPERTIES` ou, se a variável não existir, de `%USERPROFILE%\.passgestor\keystore.properties`. As senhas não aparecem na linha de comando nem no log do build.
+3. **Sem o arquivo:** `assembleRelease` termina com sucesso e gera o APK sem assinatura; build de depuração e testes não mudam. Conferência: renomear temporariamente o `.properties` e rodar o build.
+4. **Com o arquivo:** `apksigner verify --print-certs` no APK de release mostra um único certificado; a impressão digital SHA-256 é a mesma em todas as versões distribuídas.
+5. **Backup:** o usuário confirma que guardou cópia do arquivo da keystore (PKCS12, `passgestor-release.jks`) e do `.properties` em local seguro fora do computador (seção 9: sem a keystore não dá para atualizar o app). Só o usuário lê esses arquivos.
+6. **Release minificado:** R8 e redução de recursos ligados; o APK de release passa no roteiro abaixo no celular, sem fechar sozinho em nenhuma tela (núcleo Go, biometria, câmera do QR, exportar CSV).
+7. **Versões:** cada APK distribuído tem `versionCode` maior que o anterior; `versionName` aparece em Ajustes > Sobre o aplicativo.
+8. **Só release sai:** o APK de depuração nunca é distribuído; o release não é depurável e recusa `http://` também para `127.0.0.1` (M2).
+9. **Publicação:** a impressão digital SHA-256 do certificado está em `docs/INSTALACAO.md` (feito: `21cbdca9…602cf6`).
+
+**Aceite (28/12/2026):** release minificado instalado no celular do usuário (passos 1 a 5); primeiro acesso, navegação, senhas e TOTP sem falha e sem nada sensível no log. Revisão de segurança aprovada (docs/security/REVISAO-FASE7.md), achados B1 a B4 corrigidos.
+
+**Roteiro de aceite no celular (servidor real, só leitura e dados "PG teste")**
+1. Desinstalar a versão de depuração (mesmo `applicationId` com outra assinatura: o Android recusa instalar por cima). Isso apaga a chave guardada; ter o arquivo da chave à mão.
+2. Instalar o APK de release seguindo `docs/INSTALACAO.md` seção 2, inclusive a conferência do SHA-256.
+3. Primeiro acesso pela seção 3 do guia: "Verificar e continuar", "Conferir o servidor", MFA se pedido, "Ativar biometria", "Chave guardada". A lista abre no Painel.
+4. Usar: Usuários (busca e filtros), Detalhe, Grupos, Senhas e Códigos (TOTP), Saúde do servidor, Atividade. Ligar "Permitir alterações" com a digital. Criar e excluir uma senha "PG teste" só com autorização expressa do usuário (escreve no servidor real).
+5. Erros: VPN desligada mostra "Servidor inacessível"; "Usar passphrase" com passphrase errada mostra "Passphrase incorreta."; sair do app bloqueia e volta ao Desbloqueio.
+6. Atualizar: gerar outro release com `versionCode` maior, instalar por cima. O app abre no Desbloqueio com o mesmo servidor e conta, entra com a digital, a Atividade anterior continua e Sobre mostra a versão nova.
+7. Opcional: tentar instalar por cima um APK de `versionCode` menor ou com outra assinatura; o Android recusa e a configuração fica intacta.
+
+### F7-02 · Guia de instalação para colegas
+Como administrador do Passbolt da equipe, quero um guia curto para instalar e configurar o app sozinho, para não depender de quem desenvolve.
+1. `docs/INSTALACAO.md` em pt-BR, passos numerados, para administradores de TI (não desenvolvedores).
+2. Cobre: requisitos; instalar o APK com fonte desconhecida liberada só para o app usado e desligada depois; conferir o SHA-256 do certificado; primeiro acesso; uso diário (desbloqueio, bloqueio automático, Permitir alterações, Atividade); atualizar por cima; situações (biometria alterada, passphrase errada, sem conexão ou VPN, celular perdido, trocar de celular); privacidade e segurança.
+3. Os nomes de telas, botões e mensagens são os de `app/src/main/res/values/strings*.xml`.
+4. Sem nome da empresa, URL real, nomes ou e-mails reais; exemplos só com `https://pass.empresa.com` e `@example.com`. Não pede nem registra senha, passphrase, chave ou código MFA.
+5. O SHA-256 do certificado está no guia. A impressão digital da chave do servidor não entra no repositório (dado da empresa): o guia manda conferir com um administrador no Passbolt pelo computador ou por um canal diferente do APK.
+6. Aceite: um colega administrador instala e configura só com o guia, sem ajuda, e as telas batem com o texto.
+7. **[validar]** Procedimento de troca de chave depois de celular perdido (seção 9): o guia só manda suspender a conta e combinar a troca com o responsável pelo Passbolt.
 
 ## Fase 8 · Comunidade (seção 15)
 Vários servidores, testar e-mail, papéis personalizados, políticas (leitura), RBAC, notificação de convites, textos em inglês, README, SECURITY.md, política de privacidade, CI, releases assinadas.

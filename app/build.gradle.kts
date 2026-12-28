@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -20,8 +22,33 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
+    // F7-01: chave de assinatura fora do repositório. Caminho em PASSGESTOR_KEYSTORE_PROPERTIES
+    // ou ~/.passgestor/keystore.properties (storeFile, storePassword, keyAlias, keyPassword).
+    // Sem o arquivo, o release sai sem assinatura e o build não quebra.
+    val signingFile = (System.getenv("PASSGESTOR_KEYSTORE_PROPERTIES")?.let { File(it) }
+        ?: File(System.getProperty("user.home"), ".passgestor/keystore.properties"))
+        .takeIf { it.isFile }
+    val signingProps = signingFile?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
+
+    signingConfigs {
+        if (signingFile != null && signingProps != null) {
+            fun prop(name: String): String = signingProps.getProperty(name)?.takeIf { it.isNotBlank() }
+                ?: throw GradleException("keystore.properties sem o campo '$name'")
+            create("release") {
+                // Caminho relativo vale a partir da pasta do keystore.properties, nunca do repositório.
+                val store = File(prop("storeFile")).let { if (it.isAbsolute) it else File(signingFile.parentFile, it.path) }
+                storeFile = store
+                storePassword = prop("storePassword")
+                keyAlias = prop("keyAlias")
+                keyPassword = prop("keyPassword")
+                storeType = "PKCS12"
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -113,6 +113,8 @@ Cada fase passou por uma revisão de segurança registrada em [`docs/security/`]
 
 ## Primeiro acesso
 
+Passo a passo completo, com a conferência da assinatura do APK: [docs/INSTALACAO.md](docs/INSTALACAO.md).
+
 1. Instale o APK.
 2. Informe a URL do seu Passbolt. O app vem **sem servidor padrão**.
 3. Importe o arquivo da **sua** chave privada do Passbolt e digite a passphrase.
@@ -199,7 +201,7 @@ Versão **0.1.0**, em desenvolvimento ativo.
 | 4 | Senhas e TOTP (leitura) | ✅ |
 | 5 | Senhas (escrita), compartilhamento, TOTP por QR, pastas | ✅ |
 | 6 | Excluir usuário, grupos e membros, desligar colaborador, excluir pasta | ✅ |
-| 7 | APK assinado e guia de instalação | ⏳ |
+| 7 | APK assinado e guia de instalação | ✅ |
 | 8 | Versão para a comunidade: pt-BR e inglês no app, CI, releases | ⏳ |
 | 9 | Preenchimento automático (Android Autofill) | ⏳ |
 
