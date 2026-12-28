@@ -2,8 +2,8 @@ package core
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"net/http"
 	"net/mail"
 	"strings"
 	"time"
@@ -231,51 +231,115 @@ func (s *Session) Reactivate(id string) error {
 	return s.put(ctx, id, map[string]any{"disabled": nil})
 }
 
+type groupRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type deleteCheck struct {
 	Deletable bool `json:"deletable"`
 	// motivos: group_manager, resource_owner, folder_owner
 	Reasons []string `json:"reasons"`
+	// Fase 6 (contrato 12.1): grupos de que ele é o único gerente e quantos
+	// itens e pastas compartilhados só ele é dono (contagem, nunca nomes).
+	Groups        []groupRef `json:"groups"`
+	ResourceCount int        `json:"resourceCount"`
+	FolderCount   int        `json:"folderCount"`
 }
 
+var errUserGone = fail(codeGone, "este usuário não está mais disponível")
+
+// userErr traduz a falha do dry-run ou da exclusão de usuário: 401 →
+// NO_SESSION; 403 → PERMISSION_DENIED; 404 → RESOURCE_GONE; 400 com
+// sole_manager/sole_owner → DELETE_BLOCKED; outro 400 → INVALID_INPUT só com
+// nomes. Sem resposta volta como veio (UNREACHABLE no app).
+func (s *Session) userErr(err error) error {
+	var apiErr *api.APIError
+	if err == nil || !errors.As(err, &apiErr) {
+		return err
+	}
+	switch apiErr.StatusCode {
+	case http.StatusUnauthorized:
+		return s.mapErr(apiErr.StatusCode, err, false)
+	case http.StatusForbidden:
+		return fail(codePermission, "você não tem permissão para excluir este usuário")
+	case http.StatusNotFound:
+		return errUserGone
+	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusConflict:
+		if _, ok := parseSoleBlocks(apiErr.Body); ok {
+			return fail(codeDeleteBlocked, "o servidor recusou a exclusão: ainda é o único gerente de grupo ou o único dono de itens ou pastas compartilhados")
+		}
+		names := errorNames(apiErr.Body)
+		if len(names) > 6 {
+			names = names[:6]
+		}
+		if len(names) == 0 {
+			return fail(codeInput, "o servidor recusou o pedido")
+		}
+		return fail(codeInput, "o servidor recusou o pedido ("+strings.Join(names, ", ")+")")
+	}
+	return err
+}
+
+// checkDelete roda o dry-run do servidor (não grava, não marca envio).
 func (s *Session) checkDelete(ctx context.Context, id string) (deleteCheck, error) {
-	res := deleteCheck{Reasons: []string{}}
+	res := deleteCheck{Reasons: []string{}, Groups: []groupRef{}}
 	err := s.client.DeleteUserDryrun(ctx, id)
 	if err == nil {
 		res.Deletable = true
 		return res, nil
 	}
 	var apiErr *api.APIError
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != 400 {
-		return res, err
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest {
+		return res, s.userErr(err)
 	}
-	var body struct {
-		Errors map[string]map[string]json.RawMessage `json:"errors"`
+	b, ok := parseSoleBlocks(apiErr.Body)
+	if !ok {
+		return res, s.userErr(err)
 	}
-	if json.Unmarshal([]byte(apiErr.Body), &body) != nil {
-		return res, err
-	}
-	for _, k := range []struct{ group, rule, reason string }{
-		{"groups", "sole_manager", "group_manager"},
-		{"resources", "sole_owner", "resource_owner"},
-		{"folders", "sole_owner", "folder_owner"},
-	} {
-		if _, ok := body.Errors[k.group][k.rule]; ok {
-			res.Reasons = append(res.Reasons, k.reason)
+	if b.hasGroups {
+		res.Reasons = append(res.Reasons, "group_manager")
+		names, nerr := s.groupNames(ctx) // nomes pela lista de grupos
+		for _, g := range b.groups {
+			name := g.Name
+			if nerr == nil {
+				for gid, n := range names {
+					if strings.EqualFold(gid, g.ID) {
+						name = n
+					}
+				}
+			}
+			res.Groups = append(res.Groups, groupRef{ID: g.ID, Name: name})
 		}
 	}
-	if len(res.Reasons) == 0 {
-		return res, err
+	if b.hasRes {
+		res.Reasons = append(res.Reasons, "resource_owner")
+		res.ResourceCount = b.resources
+	}
+	if b.hasFolders {
+		res.Reasons = append(res.Reasons, "folder_owner")
+		res.FolderCount = b.folders
 	}
 	return res, nil
 }
 
-// CheckDelete simula a exclusão e devolve {"deletable":bool,"reasons":[...]}.
-func (s *Session) CheckDelete(id string) (string, error) {
+// CheckDelete simula a exclusão e devolve {"deletable","reasons","groups",
+// "resourceCount","folderCount"} (contrato 12.1). Só leitura: não exige o modo.
+// Própria conta → SELF_ACTION.
+func (s *Session) CheckDelete(id string) (out string, err error) {
 	ctx, cancel, err := s.begin(false)
 	if err != nil {
 		return "", err
 	}
 	defer cancel()
+	defer recoverWrite(&err, nil)
+	id = strings.TrimSpace(id)
+	if strings.EqualFold(id, s.me) {
+		return "", fail(codeSelf, "não é permitido na própria conta")
+	}
+	if !validID(id) {
+		return "", fail(codeInput, "id de usuário inválido")
+	}
 	res, err := s.checkDelete(ctx, id)
 	if err != nil {
 		return "", err
@@ -283,22 +347,47 @@ func (s *Session) CheckDelete(id string) (string, error) {
 	return toJSON(res)
 }
 
-// DeleteUser exclui em definitivo. confirmEmail deve ser o e-mail do usuário.
-// Se houver bloqueio, o servidor recusa; não há transferência de propriedade aqui.
-func (s *Session) DeleteUser(id, confirmEmail string) error {
+// DeleteUser exclui em definitivo (contrato 12.1). Ordem: READ_ONLY → própria
+// conta (SELF_ACTION) e último admin ativo (LAST_ADMIN) → e-mail
+// (CONFIRMATION_MISMATCH) → dry-run de novo (bloqueado → DELETE_BLOCKED, nada
+// enviado) → DELETE. Não há transferência de propriedade aqui.
+func (s *Session) DeleteUser(id, confirmEmail string) (err error) {
 	ctx, cancel, err := s.begin(true)
 	if err != nil {
 		return err
 	}
 	defer cancel()
-	u, err := s.guard(ctx, id)
+	ctx, wt := withWriteTrack(ctx)
+	defer recoverWrite(&err, wt)
+	defer s.dropPendingKeys()
+	id = strings.TrimSpace(id)
+	if strings.EqualFold(id, s.me) {
+		return fail(codeSelf, "não é permitido na própria conta")
+	}
+	if !validID(id) {
+		return fail(codeInput, "id de usuário inválido")
+	}
+	u, others, err := s.target(ctx, id)
 	if err != nil {
-		return err
+		if strings.HasPrefix(err.Error(), codeInput+":") {
+			return errUserGone // não está mais na lista
+		}
+		return s.mapErr(0, err, false)
+	}
+	if u.Role == "admin" && others == 0 {
+		return fail(codeLastAdmin, "é o último administrador ativo")
 	}
 	if !strings.EqualFold(strings.TrimSpace(confirmEmail), u.Email) {
 		return fail(codeConfirm, "o e-mail digitado não confere")
 	}
-	return s.client.DeleteUser(ctx, id)
+	chk, err := s.checkDelete(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	if !chk.Deletable {
+		return fail(codeDeleteBlocked, "o servidor recusou a exclusão: ainda é o único gerente de grupo ou o único dono de itens ou pastas compartilhados")
+	}
+	return s.userErr(s.send(ctx, http.MethodDelete, "/users/"+u.ID+".json", nil, nil))
 }
 
 type groupView struct {

@@ -37,14 +37,15 @@ class FolderActivityTest {
     @Test
     fun acoesDePastaTemAlvoPastaENomesFixos() {
         assertEquals(
-            listOf("FOLDER_CREATE", "FOLDER_RENAME"),
+            listOf("FOLDER_CREATE", "FOLDER_RENAME", "FOLDER_DELETE"),
             ActivityAction.entries.filter { it.target == ActivityTarget.FOLDER }.map { it.name },
         )
-        assertEquals(listOf("USER", "ITEM", "FOLDER"), ActivityTarget.entries.map { it.name })
+        assertEquals(listOf("USER", "ITEM", "FOLDER", "GROUP"), ActivityTarget.entries.map { it.name })
         // Os nomes ficam gravados no registro: as ações antigas continuam com os mesmos nomes e alvos.
-        assertEquals(6, ActivityAction.entries.count { it.target == ActivityTarget.USER })
+        assertEquals(7, ActivityAction.entries.count { it.target == ActivityTarget.USER }) // + DELETE (Fase 6)
         assertEquals(7, ActivityAction.entries.count { it.target == ActivityTarget.ITEM })
-        assertEquals(15, ActivityAction.entries.size)
+        assertEquals(4, ActivityAction.entries.count { it.target == ActivityTarget.GROUP })
+        assertEquals(21, ActivityAction.entries.size)
     }
 
     @Test
@@ -60,7 +61,7 @@ class FolderActivityTest {
 
     @Test
     fun resourceActivityRecusaAcaoDePasta() {
-        for (a in listOf(ActivityAction.FOLDER_CREATE, ActivityAction.FOLDER_RENAME)) {
+        for (a in listOf(ActivityAction.FOLDER_CREATE, ActivityAction.FOLDER_RENAME, ActivityAction.FOLDER_DELETE)) {
             try {
                 ResourceActivity.entry(now, "Ana Souza", "ana@example.com", a, "r1", "PG teste 1", outcome = ActivityOutcome.SUCCESS)
                 throw AssertionError("ResourceActivity aceitou $a")
@@ -116,7 +117,7 @@ class FolderActivityTest {
 
     @Test
     fun sanitizeZeraEmailDeAlvoPasta() {
-        for (a in listOf(ActivityAction.FOLDER_CREATE, ActivityAction.FOLDER_RENAME)) {
+        for (a in listOf(ActivityAction.FOLDER_CREATE, ActivityAction.FOLDER_RENAME, ActivityAction.FOLDER_DELETE)) {
             val manual = folder(action = a).copy(targetEmail = "diego@example.com")
             assertEquals("$a", "", ActivityRules.sanitize(manual).targetEmail)
         }
@@ -204,7 +205,7 @@ class FolderActivityTest {
     fun acaoDesconhecidaContinuaIgnoradaSemDerrubarAsOutras() {
         // Registro gravado por versão mais nova (ação que esta não conhece) não apaga as de pasta.
         val json = """[
-            {"at":"2026-12-27T13:00:00Z","actorName":"Ana Souza","actorEmail":"ana@example.com","action":"FOLDER_DELETE","targetId":"f9","targetName":"X","targetEmail":"","detail":"","outcome":"SUCCESS","errorCode":""},
+            {"at":"2026-12-27T13:00:00Z","actorName":"Ana Souza","actorEmail":"ana@example.com","action":"FOLDER_ARCHIVE","targetId":"f9","targetName":"X","targetEmail":"","detail":"","outcome":"SUCCESS","errorCode":""},
             {"at":"2026-12-27T13:00:00Z","actorName":"Ana Souza","actorEmail":"ana@example.com","action":"FOLDER_RENAME","targetId":"$folderId","targetName":"Y","targetEmail":"","detail":"X → Y","outcome":"SUCCESS","errorCode":""}
         ]"""
         assertEquals(listOf(ActivityAction.FOLDER_RENAME), ActivityRules.parse(json).map { it.action })
@@ -223,7 +224,7 @@ class FolderActivityTest {
         assertEquals("usuario", ActivityCsv.targetType(ActivityAction.RESET_MFA))
         assertEquals("item", ActivityCsv.targetType(ActivityAction.RESOURCE_UNFAVORITE))
         for (a in ActivityAction.entries) {
-            assertTrue("$a", ActivityCsv.targetType(a) in setOf("usuario", "item", "pasta"))
+            assertTrue("$a", ActivityCsv.targetType(a) in setOf("usuario", "item", "pasta", "grupo"))
         }
 
         val lines = csvLines(

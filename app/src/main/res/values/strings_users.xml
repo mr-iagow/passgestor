@@ -118,4 +118,74 @@
     </plurals>
     <string name="users_filters_empty">Nenhum usuário com estes filtros.</string>
     <string name="users_filters_empty_clear">Limpar filtros</string>
+
+    <!-- Fase 6 (docs/CONTRATO.md 12.4): ações no Detalhe -->
+    <string name="users_action_offboard">Desligar colaborador</string>
+    <string name="users_action_delete">Excluir usuário</string>
+
+    <!-- Excluir usuário (F6-01) -->
+    <string name="users_delete_checking">Simulando a exclusão no servidor…</string>
+    <string name="users_delete_check_error">Não foi possível simular a exclusão.</string>
+    <string name="users_delete_blocked_title">Não é possível excluir %1$s</string>
+    <string name="users_delete_blocked_text">Nada foi excluído. Resolva os itens abaixo e tente de novo.</string>
+    <string name="users_delete_blocked_on_send">O servidor recusou a exclusão porque a situação mudou. Nada foi excluído; veja os motivos atualizados.</string>
+    <string name="users_delete_reason_groups">É o único gerente de: %1$s</string>
+    <string name="users_delete_reason_groups_unknown">É o único gerente de um ou mais grupos</string>
+    <string name="users_delete_reason_groups_hint">Defina outro gerente pelo app, em Grupos, ou pela web.</string>
+    <plurals name="users_delete_reason_resources">
+        <item quantity="one">É o único dono de %1$d senha</item>
+        <item quantity="many">É o único dono de %1$d senhas</item>
+        <item quantity="other">É o único dono de %1$d senhas</item>
+    </plurals>
+    <string name="users_delete_reason_resources_unknown">É o único dono de senhas</string>
+    <plurals name="users_delete_reason_folders">
+        <item quantity="one">É o único dono de %1$d pasta</item>
+        <item quantity="many">É o único dono de %1$d pastas</item>
+        <item quantity="other">É o único dono de %1$d pastas</item>
+    </plurals>
+    <string name="users_delete_reason_folders_unknown">É o único dono de pastas</string>
+    <string name="users_delete_reason_owner_hint">Transfira a propriedade pela web, no computador.</string>
+    <string name="users_delete_reason_unknown">O servidor não permite excluir agora e não informou o motivo.</string>
+    <string name="users_delete_reason_separator">"; "</string>
+    <string name="users_delete_suspend_instead">Suspender em vez de excluir</string>
+    <string name="users_delete_title">Excluir %1$s?</string>
+    <string name="users_delete_text">Simulação aprovada. A exclusão é definitiva e não pode ser desfeita: o servidor apaga junto o que só esta pessoa acessa e os grupos em que ela é o único membro.</string>
+    <string name="users_delete_email_label">Digite o e-mail de %1$s para confirmar</string>
+    <string name="users_delete_email_mismatch">O e-mail digitado não confere.</string>
+    <string name="users_delete_confirm">Excluir definitivamente</string>
+    <string name="users_delete_done">Usuário excluído.</string>
+    <string name="users_delete_gone">Este usuário não existe mais no servidor. A lista foi atualizada.</string>
+
+    <!-- Desligar colaborador (F6-04) -->
+    <string name="users_offboard_title">Desligar %1$s</string>
+    <string name="users_offboard_text">Escolha as etapas. Elas rodam em ordem, uma por vez, e cada uma mostra o resultado.</string>
+    <string name="users_offboard_step_suspend">Suspender acesso</string>
+    <string name="users_offboard_step_suspend_hint">Imediato</string>
+    <string name="users_offboard_step_groups">Remover dos grupos</string>
+    <string name="users_offboard_step_groups_loading">Carregando os grupos…</string>
+    <string name="users_offboard_step_mfa">Redefinir MFA</string>
+    <string name="users_offboard_step_mfa_hint">Apaga o segundo fator, se houver</string>
+    <string name="users_offboard_step_simulate">Simular exclusão</string>
+    <string name="users_offboard_step_simulate_hint">Somente simulação: nada é excluído</string>
+    <string name="users_offboard_groups_missing">Os grupos ainda não foram carregados. Sem eles, a execução não começa.</string>
+    <string name="users_offboard_none_selected">Marque ao menos uma etapa.</string>
+    <string name="users_offboard_run">Executar etapas</string>
+    <string name="users_offboard_confirm_title">Desligar %1$s?</string>
+    <string name="users_offboard_confirm_text_suspend">Ele perde o acesso ao Passbolt. As etapas marcadas rodam em ordem, uma por vez, sem repetir.</string>
+    <string name="users_offboard_confirm_text">As etapas marcadas rodam em ordem, uma por vez, sem repetir.</string>
+    <string name="users_offboard_confirm">Desligar</string>
+    <string name="users_offboard_status_waiting">Aguardando</string>
+    <string name="users_offboard_status_running">Em andamento</string>
+    <string name="users_offboard_status_done">Feito</string>
+    <string name="users_offboard_status_failed">Falhou</string>
+    <string name="users_offboard_status_skipped">Pulado</string>
+    <string name="users_offboard_status_not_run">Não executada</string>
+    <string name="users_offboard_failed_reason">Motivo: %1$s</string>
+    <string name="users_offboard_no_manager">é o único gerente deste grupo.</string>
+    <string name="users_offboard_sim_ok">Pode ser excluído.</string>
+    <string name="users_offboard_sim_blocked">Exclusão bloqueada: %1$s.</string>
+    <string name="users_offboard_stopped">A execução parou: as etapas seguintes não foram executadas.</string>
+    <string name="users_offboard_warning">As senhas que ele viu continuam conhecidas por ele: troque as importantes.</string>
+    <string name="users_offboard_delete_now">Excluir agora</string>
+    <string name="users_offboard_finish">Concluir</string>
 </resources>

@@ -130,6 +130,9 @@
     <string name="error_no_owner">O item precisa ter pelo menos um dono.</string>
     <string name="error_metadata_key_untrusted">A chave de metadados do servidor mudou desde que você a confirmou. Nada foi gravado.</string>
     <string name="error_metadata_key_unavailable">Sua conta não tem acesso à chave de metadados deste servidor. Nada foi gravado. Fale com o administrador do Passbolt.</string>
+    <string name="error_delete_blocked">O servidor não permite excluir agora. Nada foi excluído.</string>
+    <string name="error_no_manager">O grupo precisa ter pelo menos um gerente.</string>
+    <string name="error_not_empty">A pasta não está vazia. Mova ou exclua o que está dentro antes.</string>
     <string name="error_unreachable">Servidor inacessível. Verifique a VPN da empresa.</string>
     <string name="error_certificate">O certificado do servidor é inválido. Por segurança, o app não continua. Avise o responsável pelo servidor.</string>
     <string name="error_health_unavailable">Saúde do servidor indisponível</string>

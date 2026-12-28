@@ -107,10 +107,13 @@ sealed interface WriteResult<out T> {
     data object Refused : WriteResult<Nothing>
 }
 
-/** Resultado na atividade: travas → BLOCKED; sem resposta → NO_RESPONSE; outro erro → FAILED. */
+/**
+ * Resultado na atividade: travas (inclusive pasta não vazia, contrato 12.6) → BLOCKED; sem
+ * resposta → NO_RESPONSE; outro erro → FAILED.
+ */
 fun resourceOutcomeOf(error: ErrorKind?): ActivityOutcome = when (error) {
     null -> ActivityOutcome.SUCCESS
-    ErrorKind.SELF_ACTION, ErrorKind.NO_OWNER -> ActivityOutcome.BLOCKED
+    ErrorKind.SELF_ACTION, ErrorKind.NO_OWNER, ErrorKind.NOT_EMPTY -> ActivityOutcome.BLOCKED
     ErrorKind.UNREACHABLE -> ActivityOutcome.NO_RESPONSE
     else -> ActivityOutcome.FAILED
 }
@@ -346,18 +349,19 @@ fun moveBlockedAtOrigin(tree: FolderTree, r: Resource): Boolean {
 /** A conta pode criar dentro e renomear a pasta: "pode editar" ou "dono" (desconhecido não). */
 fun canWriteFolder(f: Folder): Boolean = f.permission == PermissionLevel.OWNER || f.permission == PermissionLevel.UPDATE
 
-/** O que a lista mostra para pastas (itens 1 e 2 de 11.8). */
+/** O que a lista mostra para pastas (itens 1 e 2 de 11.8; excluir, contrato 12.6). */
 @Immutable
-data class FolderListActions(val create: Boolean = false, val rename: Boolean = false) {
+data class FolderListActions(val create: Boolean = false, val rename: Boolean = false, val delete: Boolean = false) {
     companion object {
         val NONE = FolderListActions()
     }
 }
 
 /**
- * "Nova pasta" e "Renomear pasta": só com o modo ligado e navegando por pastas (sem busca nem
- * filtro). Na raiz cria sempre; dentro de pasta, só com "pode editar" ou "dono". Renomear: pasta
- * aberta, legível, com "pode editar" ou "dono". [folderId] = pasta aberta efetiva ("" = raiz).
+ * "Nova pasta", "Renomear pasta" e "Excluir pasta": só com o modo ligado e navegando por pastas
+ * (sem busca nem filtro). Na raiz cria sempre; dentro de pasta, só com "pode editar" ou "dono".
+ * Renomear e excluir: pasta aberta, legível, com "pode editar" ou "dono" (excluir aparece mesmo
+ * com conteúdo; a tela explica que só pasta vazia sai). [folderId] = pasta aberta efetiva ("" = raiz).
  */
 fun folderListActions(tree: FolderTree, folderId: String, browsing: Boolean, writesOn: Boolean): FolderListActions {
     if (!writesOn || !browsing) return FolderListActions.NONE
@@ -365,8 +369,20 @@ fun folderListActions(tree: FolderTree, folderId: String, browsing: Boolean, wri
     // Pasta aberta fora da árvore (sumiu na recarga): falha fechada, nada aparece.
     val f = tree.folder(folderId) ?: return FolderListActions.NONE
     val canWrite = canWriteFolder(f)
-    return FolderListActions(create = canWrite, rename = canWrite && !f.unreadable)
+    val manage = canWrite && !f.unreadable
+    return FolderListActions(create = canWrite, rename = manage, delete = manage)
 }
+
+/**
+ * Pasta vazia na árvore carregada (contrato 12.6): sem subpastas e sem itens diretos. O núcleo
+ * confere de novo (NOT_EMPTY), inclusive o que a conta não vê.
+ */
+fun folderIsEmpty(tree: FolderTree, folderId: String): Boolean =
+    tree.childrenOf(folderId).isEmpty() && tree.itemsIn(folderId).isEmpty()
+
+/** Nome da pasta-mãe para a atividade: null = raiz; ilegível = [unreadableLabel]. */
+fun folderParentName(tree: FolderTree, parentId: String, unreadableLabel: String): String? =
+    tree.folder(parentId)?.let { if (it.unreadable || it.name.isBlank()) unreadableLabel else it.name }
 
 /** Limite do núcleo para nome de pasta (runas). */
 const val FOLDER_NAME_MAX = 256
@@ -543,4 +559,4 @@ fun isShared(permissions: List<Permission>): Boolean =
     permissions.size > 1 || permissions.any { it.kind == PermissionKind.GROUP }
 
 /** De onde veio o erro: muda o texto de PERMISSION_DENIED e RESOURCE_GONE. */
-enum class PasswordWriteContext { CREATE, CREATE_IN_FOLDER, EDIT, MOVE, DELETE, FAVORITE, FOLDER_CREATE, FOLDER_RENAME }
+enum class PasswordWriteContext { CREATE, CREATE_IN_FOLDER, EDIT, MOVE, DELETE, FAVORITE, FOLDER_CREATE, FOLDER_RENAME, FOLDER_DELETE }

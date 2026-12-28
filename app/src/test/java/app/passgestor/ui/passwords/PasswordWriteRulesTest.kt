@@ -213,6 +213,7 @@ class PasswordWriteRulesTest {
         assertEquals(ActivityOutcome.SUCCESS, resourceOutcomeOf(null))
         assertEquals(ActivityOutcome.NO_RESPONSE, resourceOutcomeOf(ErrorKind.UNREACHABLE))
         assertEquals(ActivityOutcome.BLOCKED, resourceOutcomeOf(ErrorKind.NO_OWNER))
+        assertEquals("pasta não vazia (12.6)", ActivityOutcome.BLOCKED, resourceOutcomeOf(ErrorKind.NOT_EMPTY))
         for (k in listOf(ErrorKind.CONFLICT, ErrorKind.PERMISSION_DENIED, ErrorKind.READ_ONLY, ErrorKind.RESOURCE_GONE,
             ErrorKind.METADATA_KEY_UNTRUSTED, ErrorKind.METADATA_KEY_UNAVAILABLE)) {
             assertEquals(k.name, ActivityOutcome.FAILED, resourceOutcomeOf(k))

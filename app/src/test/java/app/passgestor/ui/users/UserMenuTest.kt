@@ -53,13 +53,13 @@ class UserMenuTest {
 
     @Test
     fun itensPorStatusNaOrdemDaTabela() {
-        assertEquals(listOf(UserMenuItem.Edit, run(DetailAction.RESEND_INVITE)), userMenuItems(UserStatus.PENDING, self = false))
+        assertEquals(listOf(UserMenuItem.Edit, run(DetailAction.RESEND_INVITE), UserMenuItem.Delete), userMenuItems(UserStatus.PENDING, self = false))
         assertEquals(
-            listOf(UserMenuItem.Edit, run(DetailAction.RESET_MFA), run(DetailAction.SUSPEND)),
+            listOf(UserMenuItem.Edit, run(DetailAction.RESET_MFA), run(DetailAction.SUSPEND), UserMenuItem.Offboard, UserMenuItem.Delete),
             userMenuItems(UserStatus.ACTIVE, self = false),
         )
         assertEquals(
-            listOf(run(DetailAction.REACTIVATE), UserMenuItem.Edit, run(DetailAction.RESET_MFA)),
+            listOf(run(DetailAction.REACTIVATE), UserMenuItem.Edit, run(DetailAction.RESET_MFA), UserMenuItem.Offboard, UserMenuItem.Delete),
             userMenuItems(UserStatus.SUSPENDED, self = false),
         )
     }

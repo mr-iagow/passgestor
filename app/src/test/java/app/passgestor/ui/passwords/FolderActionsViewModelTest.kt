@@ -218,10 +218,10 @@ class FolderActionsViewModelTest {
     @Test
     fun acoesConformeNivelDaPasta() {
         assertEquals(FolderListActions(create = true), folderListActions(tree, "", browsing = true, writesOn = true))
-        assertEquals(FolderListActions(create = true, rename = true), folderListActions(tree, "f1", true, true))
-        assertEquals("pode editar", FolderListActions(create = true, rename = true), folderListActions(tree, "f2", true, true))
-        assertEquals("pode ler esconde as duas", FolderListActions.NONE, folderListActions(tree, "f3", true, true))
-        assertEquals("ilegível: cria, não renomeia", FolderListActions(create = true), folderListActions(tree, "f4", true, true))
+        assertEquals(FolderListActions(create = true, rename = true, delete = true), folderListActions(tree, "f1", true, true))
+        assertEquals("pode editar", FolderListActions(create = true, rename = true, delete = true), folderListActions(tree, "f2", true, true))
+        assertEquals("pode ler esconde todas", FolderListActions.NONE, folderListActions(tree, "f3", true, true))
+        assertEquals("ilegível: cria, não renomeia nem exclui", FolderListActions(create = true), folderListActions(tree, "f4", true, true))
         val unknown = FolderTree(listOf(Folder("u", "Antiga", "", false)), emptyList())
         assertEquals("nível desconhecido esconde", FolderListActions.NONE, folderListActions(unknown, "u", true, true))
         assertEquals("C11", FolderListActions.NONE, folderListActions(tree, "f1", true, writesOn = false))
@@ -234,7 +234,7 @@ class FolderActionsViewModelTest {
         val view = buildListView(emptyList(), tree, "infra", PasswordFilter.All, "f1", h.now)
         assertEquals(FolderListActions.NONE, folderListActions(tree, view.folderId, view.browsing, true))
         val inFolder = buildListView(emptyList(), tree, "", PasswordFilter.All, "f1", h.now)
-        assertEquals(FolderListActions(create = true, rename = true), folderListActions(tree, inFolder.folderId, inFolder.browsing, true))
+        assertEquals(FolderListActions(create = true, rename = true, delete = true), folderListActions(tree, inFolder.folderId, inFolder.browsing, true))
     }
 
     // ------------------------------------------------------------ C28 e erros

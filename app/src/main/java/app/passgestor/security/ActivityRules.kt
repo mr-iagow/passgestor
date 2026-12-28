@@ -178,6 +178,7 @@ object ActivityCsv {
         ActivityTarget.USER -> "usuario"
         ActivityTarget.ITEM -> "item"
         ActivityTarget.FOLDER -> "pasta"
+        ActivityTarget.GROUP -> "grupo"
     }
 
     private const val SEPARATOR = ';'

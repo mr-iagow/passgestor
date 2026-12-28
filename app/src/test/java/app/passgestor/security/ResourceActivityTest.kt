@@ -34,7 +34,7 @@ class ResourceActivityTest {
         )
         // As da Fase 3 continuam com alvo usuário e na mesma ordem.
         assertEquals(
-            listOf("INVITE", "UPDATE", "SUSPEND", "REACTIVATE", "RESEND_INVITE", "RESET_MFA"),
+            listOf("INVITE", "UPDATE", "SUSPEND", "REACTIVATE", "RESEND_INVITE", "RESET_MFA", "DELETE"),
             ActivityAction.entries.filter { it.target == ActivityTarget.USER }.map { it.name },
         )
     }

@@ -7,11 +7,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -30,6 +38,9 @@ import app.passgestor.ui.components.MessageCard
 import app.passgestor.ui.components.MessageTone
 import app.passgestor.ui.components.Pill
 import app.passgestor.ui.components.PillTone
+import app.passgestor.ui.components.PassIcons
+import app.passgestor.ui.components.RowIcon
+import app.passgestor.ui.components.SectionHeader
 import app.passgestor.ui.components.ThemePreviews
 import app.passgestor.ui.theme.PassGestorTheme
 import app.passgestor.ui.users.initialsOf
@@ -43,7 +54,10 @@ fun groupSummary(group: Group): String {
     return stringResource(R.string.main_group_summary, members, managers)
 }
 
-/** Aba Grupos (F2-12), somente leitura: sem "Novo grupo". */
+/**
+ * Lista de grupos (F2-12). Fase 6 (contrato 12.5 item 1): com [onNewGroup] (alterações ligadas),
+ * botão "Novo grupo"; null = somente leitura.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsContent(
@@ -52,6 +66,9 @@ fun GroupsContent(
     onOpenGroup: (Group) -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    onNewGroup: (() -> Unit)? = null,
+    /** Outra escrita em andamento no app (C28): "Novo grupo" desabilitado. */
+    writeBusy: Boolean = false,
 ) {
     val data = groups.data
     val error = groups.error
@@ -64,7 +81,8 @@ fun GroupsContent(
             modifier = modifier.fillMaxSize(),
         ) {
             val sorted = sortedGroups(data)
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            val bottom = if (onNewGroup != null) 88.dp else 16.dp
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
                 if (error != null) {
                     item(key = "error") {
                         InlineError(
@@ -84,15 +102,36 @@ fun GroupsContent(
                     }
                 }
             }
+            if (onNewGroup != null) {
+                ExtendedFloatingActionButton(
+                    onClick = { if (!writeBusy) onNewGroup() },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text(stringResource(R.string.main_groups_new)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp),
+                )
+            }
         }
     }
 }
 
+/** Ações de escrita no Detalhe do grupo (contrato 12.5 item 2); null = alterações desligadas. */
+class GroupDetailWrites(
+    val onRename: (Group) -> Unit,
+    val onManageMembers: (Group) -> Unit,
+    val onDelete: (Group) -> Unit,
+    /** Outra escrita em andamento no app (C28). */
+    val busy: Boolean = false,
+)
+
 /**
- * Membros do grupo (F2-12 itens 2 a 5): gerentes primeiro, depois por nome. Sem "Alterar",
- * "Adicionar membro", "Renomear grupo" nem "Excluir grupo".
+ * Membros do grupo (F2-12 itens 2 a 5): gerentes primeiro, depois por nome. Fase 6: com
+ * [writes], "Renomear", "Gerenciar membros" e "Excluir grupo" no topo.
  *
- * @param group null: não está (mais) na lista.
+ * @param group null: não está (mais) na lista (ou a lista está recarregando, logo depois de criar).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,12 +143,14 @@ fun GroupDetailContent(
     onRefresh: () -> Unit,
     onOpenUser: (User) -> Unit,
     modifier: Modifier = Modifier,
+    writes: GroupDetailWrites? = null,
 ) {
     val error = groups.error
     when {
         group == null && groups.data == null && error != null ->
             LoadErrorContent(error, onRetry = onRefresh, loading = groups.loading, modifier = modifier)
-        group == null && groups.data == null -> CenteredProgress(modifier)
+        // Sem dados ou recarregando sem o grupo (acabou de ser criado): espera a lista nova.
+        group == null && (groups.data == null || groups.loading) -> CenteredProgress(modifier)
         else -> PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = onRefresh,
@@ -136,6 +177,35 @@ fun GroupDetailContent(
                         )
                     }
                     return@LazyColumn
+                }
+                if (writes != null) {
+                    item(key = "actions-header") { SectionHeader(stringResource(R.string.main_group_section_actions)) }
+                    item(key = "action-members") {
+                        ListRow(
+                            stringResource(R.string.main_group_action_members),
+                            leading = { RowIcon(PassIcons.Group) },
+                            onClick = { writes.onManageMembers(group) },
+                            enabled = !writes.busy,
+                        )
+                    }
+                    item(key = "action-rename") {
+                        ListRow(
+                            stringResource(R.string.main_group_action_rename),
+                            leading = { RowIcon(Icons.Outlined.Edit) },
+                            onClick = { writes.onRename(group) },
+                            enabled = !writes.busy,
+                        )
+                    }
+                    item(key = "action-delete") {
+                        ListRow(
+                            stringResource(R.string.main_group_action_delete),
+                            leading = { RowIcon(Icons.Outlined.Delete) },
+                            onClick = { writes.onDelete(group) },
+                            titleColor = MaterialTheme.colorScheme.error,
+                            enabled = !writes.busy,
+                        )
+                    }
+                    item(key = "members-header") { SectionHeader(stringResource(R.string.main_group_section_members)) }
                 }
                 val members = groupMembers(group, users)
                 if (members.isEmpty()) {
@@ -173,6 +243,29 @@ private fun GroupsPreview() {
     PassGestorTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             GroupsContent(Loadable(previewGroups), {}, {})
+        }
+    }
+}
+
+@ThemePreviews
+@Composable
+private fun GroupsWritesPreview() {
+    PassGestorTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            GroupsContent(Loadable(previewGroups), {}, {}, onNewGroup = {})
+        }
+    }
+}
+
+@ThemePreviews
+@Composable
+private fun GroupDetailWritesPreview() {
+    PassGestorTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            GroupDetailContent(
+                previewGroups[0], Loadable(previewGroups), previewUsers, false, {}, {},
+                writes = GroupDetailWrites({}, {}, {}),
+            )
         }
     }
 }

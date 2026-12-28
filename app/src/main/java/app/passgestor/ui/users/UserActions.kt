@@ -76,6 +76,10 @@ import app.passgestor.ui.writeMessage
  * @param reloadUsers recarrega a lista de usuários do repositório de B (dispara e retorna).
  * @param onSessionExpired SESSION_EXPIRED numa ação: B leva ao Desbloqueio (C13).
  * @param onMessage mensagem curta de resultado (snackbar do MainShell).
+ * @param writesEnabled C28: "Permitir alterações" agora (B liga em `writesVm.enabled.value`);
+ *   conferido pelos ViewModels imediatamente antes de cada escrita.
+ * @param reloadGroups recarrega os grupos (B liga em `repo::refreshGroups`); usado depois de
+ *   tirar alguém dos grupos no "Desligar colaborador" (Fase 6).
  */
 class UserActionsDeps(
     val gateway: PassboltGateway,
@@ -84,6 +88,8 @@ class UserActionsDeps(
     val reloadUsers: () -> Unit,
     val onSessionExpired: () -> Unit,
     val onMessage: (String) -> Unit,
+    val writesEnabled: () -> Boolean = { true },
+    val reloadGroups: () -> Unit = {},
 )
 
 /**

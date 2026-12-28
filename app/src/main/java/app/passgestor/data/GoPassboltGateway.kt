@@ -258,6 +258,33 @@ class GoPassboltGateway(
     override suspend fun renameFolder(id: String, name: String): Folder =
         call { parseFolder(current().renameFolder(id, name)) }
 
+    override suspend fun checkDelete(userId: String): DeleteCheck =
+        call { parseDeleteCheck(current().checkDelete(userId)) }
+
+    override suspend fun deleteUser(userId: String, confirmEmail: String) {
+        call { current().deleteUser(userId, confirmEmail) }
+    }
+
+    override suspend fun createGroup(name: String): Group =
+        call { parseGroup(current().createGroup(name)) }
+
+    override suspend fun renameGroup(id: String, name: String): Group =
+        call { parseGroup(current().renameGroup(id, name)) }
+
+    override suspend fun simulateGroupDelete(id: String): GroupDeleteCheck =
+        call { parseGroupDeleteCheck(current().simulateGroupDelete(id)) }
+
+    override suspend fun deleteGroup(id: String) {
+        call { current().deleteGroup(id) }
+    }
+
+    override suspend fun updateGroupMembers(id: String, changes: List<GroupMemberChange>): Group =
+        call { parseGroup(current().updateGroupMembers(id, groupMemberChangesJson(changes))) }
+
+    override suspend fun deleteFolder(id: String) {
+        call { current().deleteFolder(id) }
+    }
+
     override suspend fun setFavorite(id: String, on: Boolean): Resource =
         call { parseResource(current().setFavorite(id, on)) }
 

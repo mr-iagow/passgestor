@@ -1210,7 +1210,23 @@ Como desenvolvedor, quero testes dos critérios, para aceitar a fase sem regress
 | F6-02 | Grupos: criar, renomear, excluir (`CreateGroup`, `UpdateGroup`, `DeleteGroup`) | dev-core | A FAZER |
 | F6-03 | Membros: adicionar, remover, definir gerente (sempre um gerente) **[validar admin como gerente]** | dev-core + dev-android | A FAZER |
 | F6-04 | Desligar colaborador (etapas com resultado) | dev-android | A FAZER |
-| F6-05 | Ações em lote com relatório de falhas | dev-android | A FAZER |
+| F6-05 | Ações em lote com relatório de falhas | dev-android | ADIADA (decisão de 27/12/2026) |
+| F6-06 | Excluir pasta, só vazia (pedido no complemento F5-18) | dev-core + dev-android C | A FAZER |
+
+**Decisões do usuário (27/12/2026):** escopo essencial (F6-01 a F6-04 e F6-06); lote (F6-05) e compartilhar pasta ficam para depois; excluir pasta só vazia; no servidor real, só um **usuário de teste novo** criado pelo usuário e grupos/pastas "PG teste". Contrato: seção 12.
+
+### Aceite da fase (no celular, servidor real, só dados de teste)
+Pré-requisito: o usuário convida pela web ou pelo app um usuário de teste novo (e-mail de teste dele) e ativa a conta; opcional, uma senha "PG teste" compartilhada com o grupo para conferir a recifragem.
+1. **Grupo:** Ações > "Novo grupo" > "PG teste G6": abre o grupo, você é o gerente; a web mostra igual. Criar de novo com o mesmo nome: "Já existe um grupo com esse nome.".
+2. **Renomear** para "PG teste G6b": a web acompanha.
+3. **Membros:** "Gerenciar membros" > adicionar o usuário de teste como Membro > Revisar > Salvar. Trocar para Gerente, salvar; tentar tirar todos os gerentes: "Salvar" fica desabilitado. Se houver senha compartilhada com o grupo, o usuário de teste a lê na web.
+4. **Desligar colaborador** (usuário de teste): etapas Suspender, Remover dos grupos, Simular exclusão; cada uma mostra o resultado; aviso de trocar as senhas importantes. Se ele for o único gerente de "PG teste G6b", a remoção falha só naquela etapa com o motivo.
+5. **Excluir usuário bloqueado** (se ele ainda for único gerente ou dono): motivos listados, nada excluído.
+6. **Excluir grupo** "PG teste G6b": confirmação digitando o nome; some do app e da web.
+7. **Excluir usuário de teste:** digitar o e-mail errado não habilita; com o e-mail certo, "Usuário excluído."; some da lista e da web.
+8. **Excluir pasta:** criar "PG teste del" pelo app e excluí-la (vazia); tentar excluir uma pasta "PG teste" com algo dentro: aviso, nada excluído.
+9. **Atividade:** "Grupo criado/renomeado/excluído", "Membros alterados", etapas do desligamento, "Usuário excluído", "Pasta excluída", sem e-mail de alvo em grupo/pasta.
+10. **Própria conta:** no seu Detalhe não aparecem Excluir nem Desligar.
 
 ## Fase 7 · Equipe
 | # | História | Agente | Status |

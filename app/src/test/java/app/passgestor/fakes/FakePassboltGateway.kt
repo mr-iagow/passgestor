@@ -412,6 +412,49 @@ class FakePassboltGateway : PassboltGateway {
             ?: Folder(id, name, "", false, PermissionLevel.OWNER)
     }
 
+    // ---------------------------------------------------------------- Fase 6 (contrato 12)
+
+    /** checkDelete: por id de usuário; ausente = pode excluir. */
+    val deleteChecks: MutableMap<String, app.passgestor.data.DeleteCheck> = mutableMapOf()
+    /** simulateGroupDelete: por id de grupo; ausente = pode excluir. */
+    val groupDeleteChecks: MutableMap<String, app.passgestor.data.GroupDeleteCheck> = mutableMapOf()
+    /** Últimas mudanças de membros recebidas, em ordem. */
+    val memberChanges: MutableList<Pair<String, List<app.passgestor.data.GroupMemberChange>>> = mutableListOf()
+    /** Devolvido por createGroup/renameGroup/updateGroupMembers; null = montado a partir de [groups]. */
+    var writtenGroup: Group? = null
+
+    override suspend fun checkDelete(userId: String): app.passgestor.data.DeleteCheck {
+        read("checkDelete")
+        return deleteChecks[userId] ?: app.passgestor.data.DeleteCheck(true, emptySet())
+    }
+
+    override suspend fun deleteUser(userId: String, confirmEmail: String) = write("deleteUser", userId, confirmEmail)
+
+    override suspend fun createGroup(name: String): Group {
+        write("createGroup", name)
+        return writtenGroup ?: Group("grupo-novo", name, emptyList())
+    }
+
+    override suspend fun renameGroup(id: String, name: String): Group {
+        write("renameGroup", id, name)
+        return writtenGroup ?: groups.firstOrNull { it.id == id }?.copy(name = name) ?: Group(id, name, emptyList())
+    }
+
+    override suspend fun simulateGroupDelete(id: String): app.passgestor.data.GroupDeleteCheck {
+        read("simulateGroupDelete")
+        return groupDeleteChecks[id] ?: app.passgestor.data.GroupDeleteCheck(true)
+    }
+
+    override suspend fun deleteGroup(id: String) = write("deleteGroup", id)
+
+    override suspend fun updateGroupMembers(id: String, changes: List<app.passgestor.data.GroupMemberChange>): Group {
+        memberChanges += id to changes
+        write("updateGroupMembers", id)
+        return writtenGroup ?: groups.firstOrNull { it.id == id } ?: Group(id, "", emptyList())
+    }
+
+    override suspend fun deleteFolder(id: String) = write("deleteFolder", id)
+
     override suspend fun setFavorite(id: String, on: Boolean): Resource {
         write("setFavorite", id, on.toString()); return written()
     }

@@ -55,6 +55,9 @@ fun UiError.message(): String = when (kind) {
     ErrorKind.NO_OWNER -> stringResource(R.string.error_no_owner)
     ErrorKind.METADATA_KEY_UNTRUSTED -> stringResource(R.string.error_metadata_key_untrusted)
     ErrorKind.METADATA_KEY_UNAVAILABLE -> stringResource(R.string.error_metadata_key_unavailable)
+    ErrorKind.DELETE_BLOCKED -> stringResource(R.string.error_delete_blocked)
+    ErrorKind.NO_MANAGER -> stringResource(R.string.error_no_manager)
+    ErrorKind.NOT_EMPTY -> stringResource(R.string.error_not_empty)
     ErrorKind.CONFIRMATION_MISMATCH -> stringResource(R.string.error_not_allowed, detail)
     ErrorKind.UNKNOWN ->
         if (detail.isBlank()) stringResource(R.string.error_unknown_empty)

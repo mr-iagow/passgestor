@@ -60,9 +60,9 @@ import app.passgestor.ui.main.userGroups
 import app.passgestor.ui.theme.PassGestorTheme
 
 /**
- * Detalhe do usuário (F2-11, F3-03/04/06/07): dados do usuário já carregado na lista, os grupos
- * dele (de `listGroups()`) e, com alterações permitidas, as ações conforme o status (tabela
- * "O que aparece na Fase 3"). Na própria conta nenhuma ação aparece (C14).
+ * Detalhe do usuário (F2-11, F3-03/04/06/07, F6-01/04): dados do usuário já carregado na lista,
+ * os grupos dele (de `listGroups()`) e, com alterações permitidas, as ações conforme o status
+ * (tabela "O que aparece na Fase 3" e [phase6Actions]). Na própria conta nenhuma ação aparece (C14).
  *
  * @param user null: não está (mais) na lista; [usersLoading] mostra o indicador em vez do aviso.
  * @param writesEnabled "Permitir alterações" ligado (B). Desligado: tela da Fase 2 (C11).
@@ -83,6 +83,10 @@ fun UserDetailContent(
     actions: UserActionsDeps? = null,
     onEdit: () -> Unit = {},
     onDoneToUsers: () -> Unit = {},
+    /** Fase 6 (F6-01): "Excluir usuário" (B abre MainScreen.DeleteUser). */
+    onDelete: () -> Unit = {},
+    /** Fase 6 (F6-04): "Desligar colaborador" (B abre MainScreen.OffboardUser). */
+    onOffboard: () -> Unit = {},
 ) {
     // ViewModel por usuário no store do MainShell: o resultado chega mesmo trocando de aba (C15).
     val vm: UserDetailActionsViewModel =
@@ -172,14 +176,24 @@ fun UserDetailContent(
         SectionHeader(stringResource(R.string.main_detail_groups))
         // C12: durante a escrita os grupos não levam para fora da tela.
         GroupsSection(user, groups, onRetryGroups, onOpenGroup = { if (!busy) onOpenGroup(it) })
-        if (DetailAction.SUSPEND in available) {
+        // Fase 6 (contrato 12.4 item 1): Desligar e Excluir no fim; Excluir em vermelho.
+        val phase6 = if (showActions) phase6Actions(user.status, self) else emptyList()
+        if (DetailAction.SUSPEND in available || phase6.isNotEmpty()) {
             SectionHeader(stringResource(R.string.users_detail_danger))
+        }
+        if (DetailAction.SUSPEND in available) {
             ActionRow(
                 stringResource(R.string.users_action_suspend),
                 enabled = !busy,
                 danger = true,
                 onClick = { onAction(DetailAction.SUSPEND) },
             )
+        }
+        if (UserPhase6Action.OFFBOARD in phase6) {
+            ActionRow(stringResource(R.string.users_action_offboard), enabled = !busy, onClick = onOffboard)
+        }
+        if (UserPhase6Action.DELETE in phase6) {
+            ActionRow(stringResource(R.string.users_action_delete), enabled = !busy, danger = true, onClick = onDelete)
         }
         Spacer(Modifier.padding(bottom = 16.dp))
     }

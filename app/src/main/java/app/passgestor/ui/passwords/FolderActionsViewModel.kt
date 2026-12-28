@@ -18,11 +18,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// Criar e renomear pastas na aba Senhas (contrato 11.8). Um ViewModel no store do MainShell, ao
-// lado do da lista. O nome digitado fica só aqui (memória, C19). Uma escrita de senha ou pasta
-// por vez no app ([PasswordWriteLock], C28); nada é repetido sozinho (C12).
+// Criar, renomear (contrato 11.8) e excluir pastas (12.6, só pasta vazia) na aba Senhas. Um
+// ViewModel no store do MainShell, ao lado do da lista. O nome digitado fica só aqui (memória,
+// C19). Uma escrita de senha ou pasta por vez no app ([PasswordWriteLock], C28); nada é repetido
+// sozinho (C12).
 
-enum class FolderWrite { CREATE, RENAME }
+enum class FolderWrite { CREATE, RENAME, DELETE }
 
 /** Diálogo "Nova pasta" / "Renomear pasta" aberto. */
 @Immutable
@@ -40,6 +41,22 @@ data class FolderDialog(
     val issue: FolderNameIssue? = null,
 ) {
     override fun toString() = "FolderDialog(kind=$kind, name=${name.length} chars, issue=$issue)"
+}
+
+/**
+ * "Excluir pasta" aberto (contrato 12.6). [notEmpty]: diálogo só informativo, sem botão de
+ * excluir (na árvore carregada ou pelo NOT_EMPTY do núcleo).
+ */
+@Immutable
+data class FolderDeleteDialog(
+    val folderId: String,
+    /** Nome mostrado e gravado na atividade (pasta legível: renomear/excluir exigem). */
+    val name: String,
+    /** Pai efetivo na árvore ("" = raiz): a lista sobe para ele depois. */
+    val parentId: String,
+    val notEmpty: Boolean,
+) {
+    override fun toString() = "FolderDeleteDialog(notEmpty=$notEmpty)"
 }
 
 /** Sucesso, até a tela mostrar a mensagem (e abrir a pasta nova). */
@@ -60,9 +77,17 @@ data class FolderWriteState(
      * revisão) e a tela avisa "pode ou não ter sido feita"; a lista já foi recarregada.
      */
     val uncertain: FolderWrite? = null,
+    /** "Excluir pasta" aberto (confirmação ou aviso de pasta não vazia). */
+    val delete: FolderDeleteDialog? = null,
+    /**
+     * Depois de excluir (sucesso, RESOURCE_GONE ou UNREACHABLE): pasta que a lista abre (a
+     * pasta-mãe da excluída). Some junto com [done], [gone] ou [uncertain].
+     */
+    val leaveTo: String? = null,
 ) {
     override fun toString() =
-        "FolderWriteState(dialog=$dialog, running=$running, error=${error?.kind}, done=$done, gone=$gone, uncertain=$uncertain)"
+        "FolderWriteState(dialog=$dialog, delete=$delete, running=$running, error=${error?.kind}, done=$done, " +
+            "gone=$gone, uncertain=$uncertain, leaveTo=${leaveTo != null})"
 }
 
 class FolderActionsViewModel(
@@ -87,6 +112,78 @@ class FolderActionsViewModel(
         )
     }
 
+    /**
+     * "Excluir pasta" (12.6): pasta aberta, legível. Com subpastas ou itens na [tree] carregada,
+     * abre só o aviso (nenhuma chamada nem atividade); vazia, a confirmação simples.
+     */
+    fun openDelete(folder: Folder, tree: FolderTree) {
+        if (_state.value.running || folder.unreadable) return
+        _state.value = FolderWriteState(
+            delete = FolderDeleteDialog(
+                folderId = folder.id,
+                name = folder.name,
+                parentId = tree.parentOf(folder),
+                notEmpty = !folderIsEmpty(tree, folder.id),
+            ),
+        )
+    }
+
+    /**
+     * "Excluir" da confirmação. Confere de novo na [tree] atual (a lista pode ter recarregado com
+     * conteúdo novo): não vazia vira o aviso, sem chamar. [parentName] = pasta-mãe para a
+     * atividade (null = raiz). NOT_EMPTY do núcleo: mesmo aviso e recarrega a lista.
+     */
+    fun confirmDelete(env: PasswordWriteEnv, tree: FolderTree, parentName: String?) {
+        val s = _state.value
+        val d = s.delete ?: return
+        if (s.running || d.notEmpty) return
+        if (!folderIsEmpty(tree, d.folderId)) {
+            _state.update { it.copy(delete = d.copy(notEmpty = true), error = null) }
+            return
+        }
+        if (!env.lock.tryAcquire()) return
+        _state.update { it.copy(running = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val result = runLoggedWrite(
+                    env = env,
+                    entry = { _: Unit?, error ->
+                        folderActivityEntry(
+                            at = clock(),
+                            actor = env.actor,
+                            action = ActivityAction.FOLDER_DELETE,
+                            target = FolderTarget(d.folderId, d.name),
+                            detail = FolderActivity.createDetail(parentName),
+                            error = error,
+                        )
+                    },
+                ) { env.gateway.deleteFolder(d.folderId) }
+                if (result is WriteResult.Failed && result.error.kind == ErrorKind.NOT_EMPTY) {
+                    // Há conteúdo que a lista não mostrava: recarrega (runLoggedWrite não recarrega).
+                    runCatching { env.refreshPasswords() }
+                }
+                _state.update { cur ->
+                    when (result) {
+                        is WriteResult.Ok -> FolderWriteState(
+                            done = FolderWriteDone(FolderWrite.DELETE, d.folderId),
+                            leaveTo = d.parentId,
+                        )
+                        WriteResult.Refused -> cur.copy(running = false, error = UiError(ErrorKind.READ_ONLY))
+                        is WriteResult.Failed -> when (result.error.kind) {
+                            ErrorKind.SESSION_EXPIRED -> FolderWriteState()
+                            ErrorKind.RESOURCE_GONE -> FolderWriteState(gone = FolderWrite.DELETE, leaveTo = d.parentId)
+                            ErrorKind.UNREACHABLE -> FolderWriteState(uncertain = FolderWrite.DELETE, leaveTo = d.parentId)
+                            ErrorKind.NOT_EMPTY -> FolderWriteState(delete = d.copy(notEmpty = true))
+                            else -> cur.copy(running = false, error = result.error)
+                        }
+                    }
+                }
+            } finally {
+                env.lock.release()
+            }
+        }
+    }
+
     fun onNameChange(value: String) {
         _state.update { s ->
             val d = s.dialog
@@ -107,7 +204,8 @@ class FolderActionsViewModel(
     fun confirm(env: PasswordWriteEnv, tree: FolderTree, parentName: String?) {
         val s = _state.value
         val d = s.dialog ?: return
-        if (s.running) return
+        // Excluir não tem campo de nome: usa [confirmDelete].
+        if (s.running || d.kind == FolderWrite.DELETE) return
         val name = d.name.trim()
         if (d.kind == FolderWrite.RENAME && name == d.originalName.trim()) {
             _state.value = FolderWriteState()
@@ -138,6 +236,7 @@ class FolderActionsViewModel(
                         detail = FolderActivity.renameDetail(d.originalName, name),
                         clock = clock,
                     ) { env.gateway.renameFolder(d.folderId, name) }
+                    FolderWrite.DELETE -> return@launch // recusado acima
                 }
                 _state.update { cur ->
                     when (result) {
@@ -158,18 +257,18 @@ class FolderActionsViewModel(
     }
 
     fun consumeDone() {
-        _state.update { if (it.done != null) it.copy(done = null) else it }
+        _state.update { if (it.done != null) it.copy(done = null, leaveTo = null) else it }
     }
 
     fun consumeGone() {
-        _state.update { if (it.gone != null) it.copy(gone = null) else it }
+        _state.update { if (it.gone != null) it.copy(gone = null, leaveTo = null) else it }
     }
 
     fun consumeUncertain() {
-        _state.update { if (it.uncertain != null) it.copy(uncertain = null) else it }
+        _state.update { if (it.uncertain != null) it.copy(uncertain = null, leaveTo = null) else it }
     }
 
-    /** Modo desligado: fecha o diálogo e solta o nome digitado (nada em andamento). */
+    /** Modo desligado: fecha os diálogos e solta o nome digitado (nada em andamento). */
     fun discard() {
         _state.update { if (it.running || it.done != null) it else FolderWriteState() }
     }

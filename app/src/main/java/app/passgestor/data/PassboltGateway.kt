@@ -130,6 +130,30 @@ interface PassboltGateway {
     /** Renomeia a pasta (exige "pode editar" nela). */
     suspend fun renameFolder(id: String, name: String): Folder
 
+    // ---------------------------------------------------------------- Fase 6 (contrato 12)
+    // Escritas exigem "Permitir alterações" (READ_ONLY). Simulações não gravam.
+
+    /** Simula a exclusão do usuário (dry-run do servidor). */
+    suspend fun checkDelete(userId: String): DeleteCheck
+
+    /** Exclui o usuário; [confirmEmail] tem de ser o e-mail dele (CONFIRMATION_MISMATCH). */
+    suspend fun deleteUser(userId: String, confirmEmail: String)
+
+    /** Cria grupo com a conta logada como único gerente. */
+    suspend fun createGroup(name: String): Group
+
+    suspend fun renameGroup(id: String, name: String): Group
+
+    suspend fun simulateGroupDelete(id: String): GroupDeleteCheck
+
+    suspend fun deleteGroup(id: String)
+
+    /** Aplica todas as mudanças de uma vez; sempre um gerente (NO_MANAGER). */
+    suspend fun updateGroupMembers(id: String, changes: List<GroupMemberChange>): Group
+
+    /** Só pasta vazia (NOT_EMPTY). */
+    suspend fun deleteFolder(id: String)
+
     /**
      * Esvazia o registro de chamadas do núcleo (JSON `[CallEntry]`, docs/CONTRATO.md 5.5).
      * Chamar depois de cada operação, inclusive em erro, e gravar no `CallLog`.

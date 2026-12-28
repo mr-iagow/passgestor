@@ -70,6 +70,13 @@ fun activityActionText(entry: ActivityEntry): ResText {
         // Complemento da Fase 5: pastas; alvo = nome da pasta.
         ActivityAction.FOLDER_CREATE -> ResText(R.string.main_activity_action_folder_create, listOf(who))
         ActivityAction.FOLDER_RENAME -> ResText(R.string.main_activity_action_folder_rename, listOf(who))
+        // Fase 6 (contrato 12.6).
+        ActivityAction.DELETE -> ResText(R.string.main_activity_action_delete, listOf(who))
+        ActivityAction.GROUP_CREATE -> ResText(R.string.main_activity_action_group_create, listOf(who))
+        ActivityAction.GROUP_RENAME -> ResText(R.string.main_activity_action_group_rename, listOf(who))
+        ActivityAction.GROUP_DELETE -> ResText(R.string.main_activity_action_group_delete, listOf(who))
+        ActivityAction.GROUP_MEMBERS -> ResText(R.string.main_activity_action_group_members, listOf(who))
+        ActivityAction.FOLDER_DELETE -> ResText(R.string.main_activity_action_folder_delete, listOf(who))
     }
 }
 
@@ -110,6 +117,8 @@ fun activityReasonText(entry: ActivityEntry): Int? {
     if (entry.outcome != ActivityOutcome.FAILED && entry.outcome != ActivityOutcome.BLOCKED) return null
     val kind = ErrorKind.entries.firstOrNull { it.name == entry.errorCode.trim() } ?: return null
     val folder = entry.action.target == app.passgestor.security.ActivityTarget.FOLDER
+    val group = entry.action.target == app.passgestor.security.ActivityTarget.GROUP
+    val user = entry.action.target == app.passgestor.security.ActivityTarget.USER
     return when (kind) {
         ErrorKind.SESSION_EXPIRED -> R.string.main_activity_reason_session
         ErrorKind.SELF_ACTION -> R.string.main_activity_reason_self
@@ -122,12 +131,17 @@ fun activityReasonText(entry: ActivityEntry): Int? {
         // Fase 5 (F5-15): ações de senha.
         ErrorKind.CONFLICT -> R.string.main_activity_reason_conflict
         ErrorKind.PERMISSION_DENIED ->
-            if (folder) R.string.main_activity_reason_permission_folder else R.string.main_activity_reason_permission
+            when { folder -> R.string.main_activity_reason_permission_folder; group -> R.string.main_activity_reason_permission_group; user -> R.string.main_activity_reason_permission_user; else -> R.string.main_activity_reason_permission }
         ErrorKind.NO_OWNER -> R.string.main_activity_reason_no_owner
         ErrorKind.RESOURCE_GONE ->
-            if (folder) R.string.main_activity_reason_gone_folder else R.string.main_activity_reason_gone
+            when { folder -> R.string.main_activity_reason_gone_folder; group -> R.string.main_activity_reason_gone_group; user -> R.string.main_activity_reason_gone_user; else -> R.string.main_activity_reason_gone }
         ErrorKind.METADATA_KEY_UNTRUSTED, ErrorKind.METADATA_KEY_UNAVAILABLE ->
             R.string.main_activity_reason_metadata_key
+        // Fase 6.
+        ErrorKind.DELETE_BLOCKED -> R.string.main_activity_reason_delete_blocked
+        ErrorKind.NO_MANAGER -> R.string.main_activity_reason_no_manager
+        ErrorKind.NOT_EMPTY -> R.string.main_activity_reason_not_empty
+        ErrorKind.CONFIRMATION_MISMATCH -> R.string.main_activity_reason_confirm
         else -> null
     }
 }

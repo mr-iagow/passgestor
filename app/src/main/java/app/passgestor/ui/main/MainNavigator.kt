@@ -49,10 +49,20 @@ sealed interface MainScreen {
     /** Fase 5 (F5-17): Ajustes > Segurança > "Chave de metadados" (consulta também com o modo desligado). */
     data object MetadataKey : MainScreen
 
+    /** Fase 6 (F6-01): "Excluir usuário" do Detalhe (simulação, motivos, digitar o e-mail). */
+    data class DeleteUser(val userId: String) : MainScreen
+
+    /** Fase 6 (F6-04): "Desligar colaborador" do Detalhe (etapas com resultado). */
+    data class OffboardUser(val userId: String) : MainScreen
+
+    /** Fase 6 (contrato 12.5 item 3): "Gerenciar membros" do Detalhe do grupo. */
+    data class GroupMembers(val groupId: String) : MainScreen
+
     /** Só existe com "Permitir alterações" ligado (C11). */
     val isWrite: Boolean
         get() = this is InviteUser || this is EditUser ||
-            this is NewPassword || this is EditPassword || this is SharePassword
+            this is NewPassword || this is EditPassword || this is SharePassword ||
+            this is DeleteUser || this is OffboardUser || this is GroupMembers
 
     /** Confirmação "Sair deste aparelho?": sem barras (F2-07 item 4). */
     data object SignOut : MainScreen
@@ -114,6 +124,15 @@ data class NavState(
         return if (cleaned == stacks) this else copy(stacks = cleaned)
     }
 
+    /** Tira de todas as pilhas as telas que satisfazem [match] (fim de "Gerenciar membros" em qualquer aba). */
+    fun remove(match: (MainScreen) -> Boolean): NavState {
+        val cleaned = stacks.mapValues { (_, list) -> list.filterNot(match) }
+        return if (cleaned == stacks) this else copy(stacks = cleaned)
+    }
+
+    /** Alguma pilha tem uma tela que satisfaz [match]. */
+    fun contains(match: (MainScreen) -> Boolean): Boolean = stacks.values.any { list -> list.any(match) }
+
     /** "Voltar": tela interna → anterior; raiz de outra aba → Painel; Painel → null (sai do app). */
     fun back(): NavState? = when {
         stack.isNotEmpty() -> copy(stacks = stacks + (tab to stack.dropLast(1)))
@@ -146,6 +165,10 @@ class MainNavigator : ViewModel() {
 
     fun replaceTop(screen: MainScreen) {
         _state.value = _state.value.replaceTop(screen)
+    }
+
+    fun remove(match: (MainScreen) -> Boolean) {
+        _state.value = _state.value.remove(match)
     }
 
     fun finishTo(tab: MainTab) {

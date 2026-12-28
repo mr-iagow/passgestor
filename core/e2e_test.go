@@ -168,7 +168,6 @@ func TestE2E(t *testing.T) {
 	g, err := s.client.CreateGroup(ctx, api.Group{Name: "NOC", GroupUsers: []api.GroupMembership{
 		{UserID: bid, IsAdmin: true}, {UserID: me.ID}}})
 	must(t, err, "criar grupo de teste")
-	_ = g
 	groups, err := s.ListGroups()
 	must(t, err, "listar grupos")
 	if !strings.Contains(groups, `"name":"NOC"`) || !strings.Contains(groups, `"userId":"`+bid+`","manager":true`) {
@@ -176,20 +175,18 @@ func TestE2E(t *testing.T) {
 	}
 	chk, err := s.CheckDelete(bid)
 	must(t, err, "simular exclusão")
-	if chk != `{"deletable":false,"reasons":["group_manager"]}` {
+	if chk != `{"deletable":false,"reasons":["group_manager"],"groups":[{"id":"`+g.ID+`","name":"NOC"}],"resourceCount":0,"folderCount":0}` {
 		t.Fatal("simulação errada:", chk)
 	}
 	t.Log("OK exclusão bloqueada:", chk)
-	if err := s.DeleteUser(bid, "bruno@example.com"); err == nil {
-		t.Fatal("excluiu apesar do bloqueio")
-	}
-	t.Log("OK servidor recusou excluir o gerente único")
+	refused(t, s.DeleteUser(bid, "bruno@example.com"), codeDeleteBlocked, "excluir o gerente único")
+	t.Log("OK o núcleo recusou excluir o gerente único (dry-run antes do DELETE)")
 
 	cid, err := s.InviteUser("carla@example.com", "Carla", "Teste", "user")
 	must(t, err, "convidar segundo usuário")
 	chk, err = s.CheckDelete(cid)
 	must(t, err, "simular exclusão livre")
-	if chk != `{"deletable":true,"reasons":[]}` {
+	if chk != `{"deletable":true,"reasons":[],"groups":[],"resourceCount":0,"folderCount":0}` {
 		t.Fatal(chk)
 	}
 	refused(t, s.DeleteUser(cid, "outro@example.com"), codeConfirm, "confirmação errada")

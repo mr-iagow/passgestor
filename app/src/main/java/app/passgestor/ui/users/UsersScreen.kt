@@ -118,8 +118,12 @@ fun UsersContent(
     filterActions: UserFilterActions = UserFilterActions.None,
     actions: UserActionsDeps? = null,
     onEditUser: (User) -> Unit = {},
+    /** Fase 6: "Desligar colaborador" no menu (B abre MainScreen.OffboardUser(id)). */
+    onOffboardUser: (User) -> Unit = {},
+    /** Fase 6: "Excluir usuário" no menu (B abre MainScreen.DeleteUser(id)). */
+    onDeleteUser: (User) -> Unit = {},
 ) {
-    val menu = rememberUserMenu(writesEnabled, actions, onEditUser)
+    val menu = rememberUserMenu(writesEnabled, actions, onEditUser, onOffboardUser, onDeleteUser)
     val all = users.data
     val error = users.error
     val currentNeedGroups by rememberUpdatedState(onNeedGroups)
@@ -355,6 +359,8 @@ private fun rememberUserMenu(
     writesEnabled: Boolean,
     actions: UserActionsDeps?,
     onEditUser: (User) -> Unit,
+    onOffboardUser: (User) -> Unit,
+    onDeleteUser: (User) -> Unit,
 ): UserMenuControl {
     val vm: UserDetailActionsViewModel = viewModel(key = LIST_ACTIONS_KEY) { UserDetailActionsViewModel() }
     val st by vm.state.collectAsState()
@@ -388,6 +394,8 @@ private fun rememberUserMenu(
         }
     }
     val currentEdit by rememberUpdatedState(onEditUser)
+    val currentOffboard by rememberUpdatedState(onOffboardUser)
+    val currentDelete by rememberUpdatedState(onDeleteUser)
     return UserMenuControl(
         visible = visible,
         busy = st.busy,
@@ -397,6 +405,8 @@ private fun rememberUserMenu(
             if (d != null && !vm.state.value.busy) {
                 when (item) {
                     UserMenuItem.Edit -> currentEdit(user)
+                    UserMenuItem.Offboard -> currentOffboard(user)
+                    UserMenuItem.Delete -> currentDelete(user)
                     is UserMenuItem.Run -> vm.onAction(d, user, item.action)
                 }
             }
@@ -447,6 +457,8 @@ private fun UserRowMenu(
             items.forEach { item ->
                 val (label, danger) = when (item) {
                     UserMenuItem.Edit -> R.string.users_menu_edit to false
+                    UserMenuItem.Offboard -> R.string.users_action_offboard to false
+                    UserMenuItem.Delete -> R.string.users_action_delete to true
                     is UserMenuItem.Run -> when (item.action) {
                         DetailAction.SUSPEND -> R.string.users_action_suspend
                         DetailAction.REACTIVATE -> R.string.users_action_reactivate

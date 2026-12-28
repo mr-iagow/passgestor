@@ -12,7 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** De que é o alvo da entrada: usuário (Fase 3), item do cofre (Fase 5) ou pasta (complemento da Fase 5). */
-enum class ActivityTarget { USER, ITEM, FOLDER }
+enum class ActivityTarget { USER, ITEM, FOLDER, GROUP }
 
 /**
  * Ação de escrita registrada (BACKLOG F3-05 item 2; F5-15 item 1).
@@ -42,6 +42,13 @@ enum class ActivityAction(val target: ActivityTarget) {
     // Complemento da Fase 5 (contrato 11.8): alvo = pasta (id e nome da pasta).
     FOLDER_CREATE(ActivityTarget.FOLDER),
     FOLDER_RENAME(ActivityTarget.FOLDER),
+    // Fase 6 (contrato 12.6): excluir usuário, grupos, membros e excluir pasta.
+    DELETE(ActivityTarget.USER),
+    GROUP_CREATE(ActivityTarget.GROUP),
+    GROUP_RENAME(ActivityTarget.GROUP),
+    GROUP_DELETE(ActivityTarget.GROUP),
+    GROUP_MEMBERS(ActivityTarget.GROUP),
+    FOLDER_DELETE(ActivityTarget.FOLDER),
 }
 
 /** Resultado: BLOCKED = SELF_ACTION/LAST_ADMIN; NO_RESPONSE = timeout ou servidor inacessível na escrita. */

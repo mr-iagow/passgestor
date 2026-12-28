@@ -29,9 +29,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -117,7 +119,7 @@ internal fun PasswordsRoot(
             repo.ensureGroups()
         }
     }
-    // Contrato 11.8: criar e renomear pastas (só com alterações ligadas).
+    // Contratos 11.8 e 12.6: criar, renomear e excluir pastas (só com alterações ligadas).
     val folderVm: FolderActionsViewModel = viewModel(key = FOLDERS_KEY) {
         FolderActionsViewModel(clock = { Instant.ofEpochMilli(deps.clock()) })
     }
@@ -129,12 +131,13 @@ internal fun PasswordsRoot(
     LaunchedEffect(writesOn) { if (!writesOn) folderVm.discard() }
     LaunchedEffect(folderState.done) {
         val done = folderState.done ?: return@LaunchedEffect
-        val created = done.kind == FolderWrite.CREATE
-        currentDeps.writes?.onMessage?.invoke(
-            res.getString(if (created) R.string.passwords_folder_created else R.string.passwords_folder_renamed),
-        )
-        // Depois de criar abre a pasta nova (aparece quando a recarga terminar).
-        if (created) vm.openFolder(done.folderId)
+        currentDeps.writes?.onMessage?.invoke(res.getString(folderDoneMessageRes(done.kind)))
+        when {
+            // Depois de criar abre a pasta nova (aparece quando a recarga terminar).
+            done.kind == FolderWrite.CREATE -> vm.openFolder(done.folderId)
+            // Depois de excluir sobe para a pasta-mãe (12.6).
+            folderState.leaveTo != null -> vm.openFolder(folderState.leaveTo.orEmpty())
+        }
         folderVm.consumeDone()
     }
     LaunchedEffect(folderState.gone) {
@@ -142,7 +145,15 @@ internal fun PasswordsRoot(
         currentDeps.writes?.onMessage?.invoke(
             res.getString(if (gone == FolderWrite.CREATE) R.string.passwords_folder_parent_gone else R.string.passwords_folder_gone),
         )
+        folderState.leaveTo?.let(vm::openFolder)
         folderVm.consumeGone()
+    }
+    // UNREACHABLE: o diálogo já fechou e a lista recarregou; avisa "pode ou não ter sido feita".
+    LaunchedEffect(folderState.uncertain) {
+        if (folderState.uncertain == null) return@LaunchedEffect
+        currentDeps.writes?.onMessage?.invoke(res.getString(R.string.users_error_no_response))
+        folderState.leaveTo?.let(vm::openFolder)
+        folderVm.consumeUncertain()
     }
     val folderUi = if (writesOn) {
         FolderListUi(
@@ -155,6 +166,10 @@ internal fun PasswordsRoot(
                 currentDeps.writeEnv()?.let { folderVm.confirm(it, tree, parentName) }
             },
             onDismiss = folderVm::dismiss,
+            onDelete = folderVm::openDelete,
+            onConfirmDelete = { tree, parentName ->
+                currentDeps.writeEnv()?.let { folderVm.confirmDelete(it, tree, parentName) }
+            },
         )
     } else {
         null
@@ -189,6 +204,13 @@ internal fun PasswordsRoot(
     )
 }
 
+/** Mensagem de sucesso de cada escrita de pasta. */
+internal fun folderDoneMessageRes(kind: FolderWrite): Int = when (kind) {
+    FolderWrite.CREATE -> R.string.passwords_folder_created
+    FolderWrite.RENAME -> R.string.passwords_folder_renamed
+    FolderWrite.DELETE -> R.string.passwords_folder_deleted
+}
+
 /** Pasta de destino padrão de "+ Nova senha": a aberta na navegação ou a do filtro "Por pasta". */
 internal fun newPasswordFolder(state: PasswordsUiState): String =
     (state.filter as? PasswordFilter.ByFolder)?.folderId ?: state.folderId
@@ -214,7 +236,7 @@ internal fun PasswordsScreen(
     onOpenItem: (String) -> Unit,
     modifier: Modifier = Modifier,
     onNewPassword: (() -> Unit)? = null,
-    /** Contrato 11.8: null = alterações desligadas (sem "Nova pasta" nem "Renomear pasta"). */
+    /** Contratos 11.8 e 12.6: null = alterações desligadas (sem "Nova pasta", "Renomear" nem "Excluir"). */
     folderUi: FolderListUi? = null,
 ) {
     val data = passwords.data
@@ -285,6 +307,13 @@ internal fun PasswordsScreen(
                             } else {
                                 null
                             },
+                            onDeleteFolder = if (folderActions.delete && folderUi != null) {
+                                {
+                                    tree.folder(view.folderId)?.let { f -> folderUi.onDelete(f, tree) }
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
@@ -324,6 +353,7 @@ internal fun PasswordsScreen(
     }
     if (folderUi != null && tree != null) {
         FolderNameDialog(folderUi, tree)
+        FolderDeleteDialogs(folderUi, tree)
     }
 }
 
@@ -339,6 +369,7 @@ private fun PasswordList(
     onOpenFolder: (String) -> Unit,
     onOpenItem: (String) -> Unit,
     onRenameFolder: (() -> Unit)? = null,
+    onDeleteFolder: (() -> Unit)? = null,
 ) {
     // Cada pasta (e a lista corrida) começa do topo.
     val listState = remember(view.browsing, view.folderId) { LazyListState() }
@@ -359,7 +390,7 @@ private fun PasswordList(
             }
         }
         if (view.browsing && view.folderId.isNotEmpty()) {
-            item(key = "breadcrumb") { Breadcrumb(view.breadcrumb, onOpenFolder, onRenameFolder) }
+            item(key = "breadcrumb") { Breadcrumb(view.breadcrumb, onOpenFolder, onRenameFolder, onDeleteFolder) }
         }
         items(view.folders, key = { "f:" + it.folder.id }) { row ->
             FolderRowView(row, onClick = { onOpenFolder(row.folder.id) })
@@ -541,7 +572,12 @@ private fun filterLabel(filter: PasswordFilter, tree: FolderTree, groups: List<G
 
 /** Trilha "Raiz / Pasta / Subpasta": tocar num nível sobe até ele (F4-06 item 4). */
 @Composable
-private fun Breadcrumb(path: List<Folder>, onOpen: (String) -> Unit, onRename: (() -> Unit)? = null) {
+private fun Breadcrumb(
+    path: List<Folder>,
+    onOpen: (String) -> Unit,
+    onRename: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+) {
     val separator = stringResource(R.string.passwords_path_separator)
     Column {
         Row(
@@ -575,6 +611,21 @@ private fun Breadcrumb(path: List<Folder>, onOpen: (String) -> Unit, onRename: (
                     Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.passwords_folder_rename_short))
+                }
+            }
+            // Contrato 12.6: "Excluir pasta" ao lado de "Renomear" (só pasta vazia sai).
+            if (onDelete != null) {
+                val description = stringResource(R.string.passwords_folder_delete)
+                TextButton(
+                    onClick = onDelete,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .semantics { contentDescription = description },
+                ) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.passwords_folder_delete_short))
                 }
             }
         }

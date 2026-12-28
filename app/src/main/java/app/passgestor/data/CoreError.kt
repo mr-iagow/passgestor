@@ -45,6 +45,10 @@ enum class ErrorKind {
 
     /** Fase 5: a conta não tem a chave de metadados do servidor. */
     METADATA_KEY_UNAVAILABLE,
+    // Fase 6 (contrato 12).
+    DELETE_BLOCKED,
+    NO_MANAGER,
+    NOT_EMPTY,
 
     /** healthCheck() recusado ou em formato desconhecido: mostrar "indisponível". */
     HEALTH_UNAVAILABLE,
@@ -95,6 +99,9 @@ private val coded = mapOf(
     "NO_OWNER" to ErrorKind.NO_OWNER,
     "METADATA_KEY_UNTRUSTED" to ErrorKind.METADATA_KEY_UNTRUSTED,
     "METADATA_KEY_UNAVAILABLE" to ErrorKind.METADATA_KEY_UNAVAILABLE,
+    "DELETE_BLOCKED" to ErrorKind.DELETE_BLOCKED,
+    "NO_MANAGER" to ErrorKind.NO_MANAGER,
+    "NOT_EMPTY" to ErrorKind.NOT_EMPTY,
 )
 
 private val unreachableHints = listOf(

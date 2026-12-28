@@ -60,15 +60,17 @@ internal fun passwordWriteErrorRes(kind: ErrorKind, context: PasswordWriteContex
         PasswordWriteContext.MOVE -> R.string.passwords_move_denied
         PasswordWriteContext.FOLDER_CREATE -> R.string.passwords_folder_create_denied
         PasswordWriteContext.FOLDER_RENAME -> R.string.passwords_folder_rename_denied
+        PasswordWriteContext.FOLDER_DELETE -> R.string.passwords_folder_delete_denied
         else -> R.string.passwords_error_permission_item
     }
     ErrorKind.RESOURCE_GONE -> when (context) {
         PasswordWriteContext.EDIT -> R.string.passwords_form_gone_while_editing
         PasswordWriteContext.DELETE -> R.string.passwords_delete_already_gone
         PasswordWriteContext.FOLDER_CREATE -> R.string.passwords_folder_parent_gone
-        PasswordWriteContext.FOLDER_RENAME -> R.string.passwords_folder_gone
+        PasswordWriteContext.FOLDER_RENAME, PasswordWriteContext.FOLDER_DELETE -> R.string.passwords_folder_gone
         else -> R.string.passwords_detail_gone
     }
+    ErrorKind.NOT_EMPTY -> R.string.error_not_empty
     ErrorKind.UNREACHABLE -> R.string.users_error_no_response
     else -> null
 }

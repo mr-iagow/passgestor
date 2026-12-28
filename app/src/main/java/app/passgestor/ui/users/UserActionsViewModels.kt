@@ -315,6 +315,12 @@ fun detailActions(status: UserStatus, self: Boolean): List<DetailAction> = when 
 sealed interface UserMenuItem {
     data object Edit : UserMenuItem
     data class Run(val action: DetailAction) : UserMenuItem
+
+    /** Fase 6 (F6-04): abre "Desligar colaborador". */
+    data object Offboard : UserMenuItem
+
+    /** Fase 6 (F6-01): abre "Excluir usuário" (simulação antes). */
+    data object Delete : UserMenuItem
 }
 
 /**
@@ -326,7 +332,13 @@ fun userMenuItems(status: UserStatus, self: Boolean): List<UserMenuItem> {
     if (self) return emptyList()
     val actions = detailActions(status, self).map { UserMenuItem.Run(it) }
     val editAt = if (actions.firstOrNull()?.action == DetailAction.REACTIVATE) 1 else 0
-    return actions.toMutableList<UserMenuItem>().apply { add(editAt, UserMenuItem.Edit) }
+    return actions.toMutableList<UserMenuItem>().apply {
+        add(editAt, UserMenuItem.Edit)
+        // Fase 6: as mesmas do fim do Detalhe ([phase6Actions]), na mesma ordem.
+        phase6Actions(status, self).forEach {
+            add(if (it == UserPhase6Action.OFFBOARD) UserMenuItem.Offboard else UserMenuItem.Delete)
+        }
+    }
 }
 
 @Immutable

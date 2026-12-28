@@ -71,7 +71,9 @@ import app.passgestor.ui.components.NavyTopBar
 import app.passgestor.ui.components.PassIcons
 import app.passgestor.ui.theme.AppearanceStore
 import app.passgestor.ui.theme.PassGestorTheme
+import app.passgestor.ui.users.DeleteUserContent
 import app.passgestor.ui.users.EditUserContent
+import app.passgestor.ui.users.OffboardUserContent
 import app.passgestor.ui.users.InviteUserContent
 import app.passgestor.ui.users.UserActionsDeps
 import app.passgestor.ui.users.UserDetailContent
@@ -84,6 +86,7 @@ import app.passgestor.ui.codes.CodesViewModel
 import app.passgestor.ui.passwords.PasswordDetailContent
 import app.passgestor.ui.passwords.PasswordFormContent
 import app.passgestor.ui.passwords.PasswordFormMode
+import app.passgestor.ui.passwords.PasswordWriteLock
 import app.passgestor.ui.passwords.PasswordWrites
 import app.passgestor.ui.passwords.PasswordsContent
 import app.passgestor.ui.passwords.PasswordsDeps
@@ -242,6 +245,13 @@ private fun MainShellContent(
     val activity by activityVm.state.collectAsState()
     val metadataKeyDialog by metadataKey.dialog.collectAsState()
     val metadataKeySettings by metadataKey.settings.collectAsState()
+    // Fase 6 (contrato 12.5): criar, renomear e excluir grupo; Gerenciar membros.
+    val groupActions = viewModel { GroupActionsViewModel() }
+    val groupMembersVm = viewModel { GroupMembersViewModel() }
+    val groupActionsState by groupActions.state.collectAsState()
+    val groupMembersState by groupMembersVm.state.collectAsState()
+    // Uma escrita por vez no app (senhas, pastas e grupos): desabilita os botões de escrita.
+    val writeLockBusy by PasswordWriteLock.Global.busy.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val resources = LocalContext.current.resources
@@ -257,7 +267,12 @@ private fun MainShellContent(
         if (!writesEnabled) {
             navigator.dropWriteScreens()
             metadataKey.onCancel() // diálogo de F5-17 aberto: nada gravado
+            groupActions.discard() // diálogos de grupo fecham; o texto digitado some
         }
+    }
+    // "Gerenciar membros" fora de todas as pilhas (voltar, modo desligado): o rascunho some.
+    LaunchedEffect(nav) {
+        if (!nav.contains { it is MainScreen.GroupMembers }) groupMembersVm.reset()
     }
     // Mensagens de uma vez: consome e mostra no escopo da tela (consumir muda a chave do efeito).
     val showMessage: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
@@ -278,6 +293,45 @@ private fun MainShellContent(
                 },
             ),
         )
+    }
+    // Fase 6: resultado das escritas de grupo (mensagem e navegação), em qualquer tela.
+    LaunchedEffect(groupActionsState.done) {
+        val done = groupActionsState.done ?: return@LaunchedEffect
+        groupActions.consumeDone()
+        showMessage(resources.getString(groupDoneRes(done.kind)))
+        when (done.kind) {
+            GroupWrite.CREATE -> if (done.groupId.isNotEmpty()) navigator.push(MainScreen.GroupDetail(done.groupId))
+            GroupWrite.RENAME -> Unit
+            // Volta à lista: o Detalhe (e Gerenciar membros) do grupo excluído saem das pilhas.
+            GroupWrite.DELETE -> {
+                navigator.remove { it == MainScreen.GroupMembers(done.groupId) }
+                if (navigator.state.value.top == MainScreen.GroupDetail(done.groupId)) {
+                    navigator.replaceTop(MainScreen.Groups)
+                }
+            }
+        }
+    }
+    LaunchedEffect(groupActionsState.gone) {
+        if (groupActionsState.gone == null) return@LaunchedEffect
+        groupActions.consumeGone()
+        showMessage(resources.getString(R.string.main_group_gone))
+    }
+    LaunchedEffect(groupActionsState.uncertain) {
+        if (groupActionsState.uncertain == null) return@LaunchedEffect
+        groupActions.consumeUncertain()
+        showMessage(resources.getString(R.string.main_group_uncertain))
+    }
+    LaunchedEffect(groupMembersState.done, groupMembersState.gone, groupMembersState.uncertain) {
+        val m = groupMembersState
+        val text = when {
+            m.done -> R.string.main_group_members_saved
+            m.gone -> R.string.main_group_gone
+            m.uncertain -> R.string.main_group_uncertain
+            else -> return@LaunchedEffect
+        }
+        navigator.remove { it is MainScreen.GroupMembers }
+        groupMembersVm.consumeOutcome()
+        showMessage(resources.getString(text))
     }
     LaunchedEffect(activity.exportResult) {
         val result = activity.exportResult ?: return@LaunchedEffect
@@ -348,6 +402,25 @@ private fun MainShellContent(
         PasswordsDeps(deps.gateway, deps.clipboard, repo, writes = passwordWrites)
     }
     val openNewPassword: (String) -> Unit = { folderId -> navigator.push(MainScreen.NewPassword(folderId)) }
+    // Fase 6 (contrato 12.5): escritas de grupo só com o modo ligado (null = desligado, C11).
+    // [enabled] é conferido logo antes de chamar o gateway (C28).
+    val groupEnv = remember(writesEnabled, meUser, deps.activityLog, repo) {
+        if (!writesEnabled) null
+        else GroupWriteEnv(
+            gateway = deps.gateway,
+            enabled = { writesVm.enabled.value },
+            activityLog = deps.activityLog,
+            actor = meUser,
+            refresh = repo::refreshGroupsAndUsers,
+            onSessionExpired = repo::reportSessionExpired,
+        )
+    }
+    val openNewGroup: () -> Unit = {
+        if (groupEnv != null) {
+            repo.ensureGroups()
+            groupActions.openCreate()
+        }
+    }
     val openUsers: (UserFilter) -> Unit = { filter ->
         usersVm.openWith(filter)
         navigator.openRoot(MainTab.USERS)
@@ -364,6 +437,10 @@ private fun MainShellContent(
             reloadUsers = repo::refreshUsers,
             onSessionExpired = { currentOnExpired() },
             onMessage = showMessage,
+            // C28: modo conferido logo antes de cada escrita de usuário (mesma fonte de PasswordWrites).
+            writesEnabled = { writesVm.enabled.value },
+            // Desligar colaborador: grupos mudam depois de tirar dos grupos.
+            reloadGroups = repo::refreshGroups,
         )
     }
     // Sucesso de convidar, suspender ou reativar: volta a Usuários, filtro Todos (F3-01, F3-03, F3-04).
@@ -377,6 +454,20 @@ private fun MainShellContent(
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val onBarBack: () -> Unit = {
         if (backDispatcher != null) backDispatcher.onBackPressed() else navigator.back()
+    }
+
+    // Fase 6: diálogos de criar, renomear e excluir grupo (só com o modo ligado).
+    if (groupEnv != null) {
+        GroupActionDialogs(
+            state = groupActionsState,
+            lockBusy = writeLockBusy,
+            onNameChange = groupActions::onNameChange,
+            onConfirmName = { groupActions.confirmName(groupEnv, groups.data) },
+            onDeleteTyped = groupActions::onDeleteTyped,
+            onRetryCheck = { groupActions.retryCheck(groupEnv) },
+            onConfirmDelete = { groupActions.confirmDelete(groupEnv) },
+            onDismiss = groupActions::dismiss,
+        )
     }
 
     if (top == MainScreen.SignOut) {
@@ -443,6 +534,14 @@ private fun MainShellContent(
                     codesList = codesList,
                     onMessage = showMessage,
                     onNewPassword = openNewPassword,
+                    onNewGroup = if (groupEnv != null) {
+                        {
+                            navigator.push(MainScreen.Groups)
+                            openNewGroup()
+                        }
+                    } else {
+                        {}
+                    },
                 )
                 is MainScreen.UserDetail -> {
                     LaunchedEffect(Unit) { repo.ensureGroups() }
@@ -457,6 +556,32 @@ private fun MainShellContent(
                         actions = actionsDeps,
                         onEdit = { navigator.push(MainScreen.EditUser(top.userId)) },
                         onDoneToUsers = doneToUsers,
+                        onDelete = { navigator.push(MainScreen.DeleteUser(top.userId)) },
+                        onOffboard = { navigator.push(MainScreen.OffboardUser(top.userId)) },
+                    )
+                }
+                is MainScreen.DeleteUser -> if (writesEnabled && meUser != null) {
+                    LaunchedEffect(Unit) { repo.ensureUsers() }
+                    DeleteUserContent(
+                        deps = actionsDeps,
+                        user = users.data?.firstOrNull { it.id == top.userId },
+                        self = top.userId == meUser?.id,
+                        onDone = doneToUsers,
+                        onSuspendInstead = { navigator.back() },
+                    )
+                }
+                is MainScreen.OffboardUser -> if (writesEnabled && meUser != null) {
+                    LaunchedEffect(Unit) {
+                        repo.ensureUsers()
+                        repo.ensureGroups()
+                    }
+                    OffboardUserContent(
+                        deps = actionsDeps,
+                        user = users.data?.firstOrNull { it.id == top.userId },
+                        self = top.userId == meUser?.id,
+                        groups = groups.data,
+                        onDone = { navigator.back() },
+                        onDelete = { navigator.replaceTop(MainScreen.DeleteUser(top.userId)) },
                     )
                 }
                 MainScreen.InviteUser -> if (writesEnabled) {
@@ -487,6 +612,52 @@ private fun MainShellContent(
                         refreshing = groups.refreshing || users.refreshing,
                         onRefresh = repo::refreshGroupsAndUsers,
                         onOpenUser = openUser,
+                        writes = groupEnv?.let { env ->
+                            GroupDetailWrites(
+                                onRename = groupActions::openRename,
+                                onManageMembers = { g -> navigator.push(MainScreen.GroupMembers(g.id)) },
+                                onDelete = { g -> groupActions.openDelete(env, g) },
+                                busy = writeLockBusy,
+                            )
+                        },
+                    )
+                }
+                is MainScreen.GroupMembers -> if (groupEnv != null) {
+                    LaunchedEffect(Unit) {
+                        repo.ensureGroups()
+                        repo.ensureUsers()
+                    }
+                    val group = groups.data?.firstOrNull { it.id == top.groupId }
+                    LaunchedEffect(group) { if (group != null) groupMembersVm.start(group) }
+                    val userList = users.data.orEmpty()
+                    GroupMembersContent(
+                        group = group,
+                        groupsLoading = groups.loading,
+                        state = groupMembersState,
+                        users = userList,
+                        usersLoading = users.loading,
+                        lockBusy = writeLockBusy,
+                        actions = GroupMembersActions(
+                            onOpenAdd = {
+                                repo.ensureUsers()
+                                groupMembersVm.openAdd()
+                            },
+                            onCloseAdd = groupMembersVm::closeAdd,
+                            onQueryChange = groupMembersVm::onQueryChange,
+                            onAdd = groupMembersVm::add,
+                            onRemove = groupMembersVm::remove,
+                            onUndoRemove = groupMembersVm::undoRemove,
+                            onSetManager = groupMembersVm::setManager,
+                            onReview = groupMembersVm::review,
+                            onBackToEdit = groupMembersVm::backToEdit,
+                            onSave = { groupMembersVm.save(groupEnv, group?.name.orEmpty(), userList) },
+                            onAskDiscard = groupMembersVm::askDiscard,
+                            onKeepEditing = groupMembersVm::keepEditing,
+                            onDiscard = {
+                                groupMembersVm.reset()
+                                navigator.back()
+                            },
+                        ),
                     )
                 }
                 MainScreen.Groups -> {
@@ -499,6 +670,8 @@ private fun MainShellContent(
                         onRefresh = repo::refreshGroups,
                         onOpenGroup = { navigator.push(MainScreen.GroupDetail(it.id)) },
                         listState = groupsList,
+                        onNewGroup = if (groupEnv != null) openNewGroup else null,
+                        writeBusy = writeLockBusy,
                     )
                 }
                 MainScreen.Activity -> ActivityTab(activityVm, onExpectExternal)
@@ -624,6 +797,7 @@ private fun TabRoot(
     codesList: LazyListState,
     onMessage: (String) -> Unit,
     onNewPassword: (folderId: String) -> Unit,
+    onNewGroup: () -> Unit,
 ) {
     when (tab) {
         MainTab.DASHBOARD -> {
@@ -664,6 +838,8 @@ private fun TabRoot(
                 filterActions = usersVm,
                 actions = actionsDeps,
                 onEditUser = { navigator.push(MainScreen.EditUser(it.id)) },
+                onOffboardUser = { navigator.push(MainScreen.OffboardUser(it.id)) },
+                onDeleteUser = { navigator.push(MainScreen.DeleteUser(it.id)) },
             )
         }
         MainTab.ACTIONS -> ActionsContent(
@@ -684,6 +860,8 @@ private fun TabRoot(
                 navigator.openRoot(MainTab.PASSWORDS)
                 onNewPassword("")
             },
+            // Fase 6 (12.5 item 5): abre Grupos com o diálogo "Novo grupo".
+            onNewGroup = onNewGroup,
         )
         MainTab.PASSWORDS -> PasswordsContent(
             deps = passwordsDeps,
@@ -726,6 +904,11 @@ private fun screenTitle(nav: NavState, groups: List<Group>?, passwords: Password
         MainScreen.CallLog -> stringResource(R.string.main_title_call_log)
         MainScreen.InviteUser -> stringResource(R.string.main_title_invite)
         is MainScreen.EditUser -> stringResource(R.string.main_title_edit_user)
+        is MainScreen.DeleteUser -> stringResource(R.string.main_title_delete_user)
+        is MainScreen.OffboardUser -> stringResource(R.string.main_title_offboard_user)
+        is MainScreen.GroupMembers -> groups?.firstOrNull { it.id == top.groupId }
+            ?.let { stringResource(R.string.main_title_group_members, it.name) }
+            ?: stringResource(R.string.main_title_group_members_unnamed)
         is MainScreen.NewPassword -> stringResource(R.string.main_title_new_password)
         // O nome do item no título: conferir antes de gravar (aceite da Fase 5, P10).
         is MainScreen.EditPassword -> passwordTitle(passwords, top.resourceId)

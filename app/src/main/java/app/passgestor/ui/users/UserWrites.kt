@@ -28,7 +28,9 @@ data class WriteTarget(val id: String, val name: String, val email: String) {
  */
 fun outcomeOf(error: ErrorKind?): ActivityOutcome = when (error) {
     null -> ActivityOutcome.SUCCESS
-    ErrorKind.SELF_ACTION, ErrorKind.LAST_ADMIN -> ActivityOutcome.BLOCKED
+    // Fase 6: as travas do núcleo antes do envio (exclusão bloqueada, grupo sem gerente) também.
+    ErrorKind.SELF_ACTION, ErrorKind.LAST_ADMIN, ErrorKind.DELETE_BLOCKED, ErrorKind.NO_MANAGER ->
+        ActivityOutcome.BLOCKED
     ErrorKind.UNREACHABLE -> ActivityOutcome.NO_RESPONSE
     else -> ActivityOutcome.FAILED
 }
@@ -55,7 +57,9 @@ fun activityEntry(
 )
 
 /**
- * Executa uma escrita que chega ao núcleo (uma vez; nunca repete) e aplica C12, C13 e C15:
+ * Executa uma escrita que chega ao núcleo (uma vez; nunca repete) e aplica C12, C13, C15 e C28:
+ * - C28: confere `deps.writesEnabled()` logo antes do gateway; desligado devolve READ_ONLY sem
+ *   chamar nada nem gravar atividade;
  * - grava **uma** entrada de atividade com o resultado; falha ao gravar é ignorada;
  * - sucesso: recarrega a lista;
  * - sem resposta: recarrega a lista uma vez (C12; se falhar, a lista mostra o erro, C3);
@@ -72,7 +76,26 @@ suspend fun runWrite(
     detail: String,
     clock: () -> Instant,
     block: suspend () -> Unit,
+): UiError? = runLoggedWrite(
+    deps = deps,
+    entry = { error -> activityEntry(clock(), deps.actor, action, target(), detail, error) },
+    reload = deps.reloadUsers,
+    block = block,
+)
+
+/**
+ * Mesmas regras de [runWrite] com qualquer entrada de atividade (Fase 6: grupo no "Desligar
+ * colaborador"). [entry] recebe o [ErrorKind] (null = sucesso); [reload] (se houver) roda no
+ * sucesso e no sem resposta.
+ */
+internal suspend fun runLoggedWrite(
+    deps: UserActionsDeps,
+    entry: (ErrorKind?) -> ActivityEntry,
+    reload: (() -> Unit)?,
+    block: suspend () -> Unit,
 ): UiError? {
+    // C28: conferido aqui, imediatamente antes da chamada; nada chega ao núcleo nem à atividade.
+    if (!deps.writesEnabled()) return UiError(ErrorKind.READ_ONLY)
     // Logoff no meio da chamada apaga o registro; a entrada atrasada não deve voltar (F3-05 item 12).
     val generation = deps.activityLog.generation
     val error: CoreException? = try {
@@ -80,15 +103,15 @@ suspend fun runWrite(
         null
     } catch (e: CancellationException) {
         withContext(NonCancellable) {
-            record(deps, activityEntry(clock(), deps.actor, action, target(), detail, ErrorKind.UNREACHABLE), generation)
+            record(deps, entry(ErrorKind.UNREACHABLE), generation)
         }
         throw e
     } catch (e: Exception) {
         classify(e)
     }
-    record(deps, activityEntry(clock(), deps.actor, action, target(), detail, error?.kind), generation)
+    record(deps, entry(error?.kind), generation)
     when (error?.kind) {
-        null, ErrorKind.UNREACHABLE -> runCatching { deps.reloadUsers() }
+        null, ErrorKind.UNREACHABLE -> if (reload != null) runCatching { reload() }
         ErrorKind.SESSION_EXPIRED -> runCatching { deps.onSessionExpired() }
         else -> Unit
     }

@@ -36,7 +36,7 @@ import app.passgestor.ui.users.UserFilter
 
 /**
  * Central de ações (F2-09, F3-08 item 7). Com [writesEnabled], aparecem "Convidar usuário",
- * "Suspender ou reativar" (Usuários, filtro Todos) e "Nova senha" (Fase 5); desligado, a tela é a
+ * "Suspender ou reativar" (Usuários, filtro Todos), "Nova senha" (Fase 5) e "Novo grupo" (Fase 6); desligado, a tela é a
  * da Fase 2 (C11).
  * O rodapé liga ou desliga "Permitir alterações" ([onEnableWrites] abre a biometria).
  */
@@ -57,6 +57,8 @@ fun ActionsContent(
     onDisableWrites: () -> Unit = {},
     /** Fase 5 (F5-01): "Nova senha" (só com o modo ligado). */
     onNewPassword: () -> Unit = {},
+    /** Fase 6 (contrato 12.5 item 5): "Novo grupo" (só com o modo ligado). */
+    onNewGroup: () -> Unit = {},
 ) {
     Column(
         modifier
@@ -107,6 +109,13 @@ fun ActionsContent(
         }
 
         SectionHeader(stringResource(R.string.main_actions_groups))
+        if (writesEnabled) {
+            ListRow(
+                stringResource(R.string.main_actions_new_group),
+                leading = { RowIcon(Icons.Outlined.Add) },
+                onClick = onNewGroup,
+            )
+        }
         ListRow(
             stringResource(R.string.main_actions_groups_members),
             leading = { RowIcon(PassIcons.Group) },

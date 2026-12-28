@@ -158,7 +158,7 @@ class ActivityRulesTest {
         val array = JSONArray()
             .put(good)
             .put(variant { put("at", "ontem") })
-            .put(variant { put("action", "DELETE") })
+            .put(variant { put("action", "PURGE") }) // ação desconhecida
             .put(variant { put("outcome", "OK") })
             .put(variant { remove("targetEmail") })
             .put(variant { put("actorName", 5) })
